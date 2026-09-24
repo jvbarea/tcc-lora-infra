@@ -216,3 +216,34 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---------------------------------------------------------------------------
+# PlatformIO / firmware
+# ---------------------------------------------------------------------------
+# Artefatos de build: ~136 MB por projeto (toolchain, objetos, bibliotecas).
+# Tudo regenerável com `pio run`.
+.pio/
+.vscode/.browse.c_cpp.properties.json
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch/
+
+# ---------------------------------------------------------------------------
+# Dados de medição
+# ---------------------------------------------------------------------------
+# Logs BRUTOS de coleta ficam fora do git — crescem sem limite e são
+# regeneráveis repetindo o experimento.
+logs/*.log
+
+# Os datasets PROCESSADOS (data/*.csv) são versionados de propósito: são a
+# evidência por trás do capítulo de resultados, e sem eles os notebooks de
+# análise não são reproduzíveis. São pequenos (dezenas de KB).
+
+# Backend: banco local e artefatos do SQLite em WAL
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+*.db
+
+# Credenciais de Wi-Fi e endereco/token do backend do gateway
+firmware/gateway/src/net/wifi_secrets.h

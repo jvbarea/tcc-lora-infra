@@ -1,0 +1,8 @@
+{
+  "name": "gateway_core",
+  "version": "0.1.0",
+  "description": "Logica PURA do gateway (rastreio por dev_id, sessoes, serializacao JSON, ISO-8601). Sem radio, sem Wi-Fi, sem Serial: e o que permite testa-la na placa isoladamente.",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": { "lora_contract": "*" }
+}

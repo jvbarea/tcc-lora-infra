@@ -1,0 +1,25 @@
+arquivo: logs/device-monitor-260823-170313.log
+linhas de dado: 990 | ignoradas (#): 165 | malformadas: 0
+
+--- sessao 1 de 2 ---
+  quadros recebidos: 1
+  fcnt de 308 a 308 (esperados 1)
+  perdidos: 0  ->  PER 0.00%
+  duracao: 0.0 min
+  inter_arrival_ms: sem amostras
+  rssi: media -28.0 dBm | min -28.0 | max -28.0 | amplitude 0.0
+  snr : media 12.75 dB | min 12.75 | max 12.75 | amplitude 0.00
+  ATENCAO: snr varia so 0.00 dB - consistente com o estimador saturado. Como feature, e quase constante.
+
+--- sessao 2 de 2 ---
+  quadros recebidos: 989
+  fcnt de 0 a 988 (esperados 989)
+  perdidos: 0  ->  PER 0.00%
+  duracao: 82.3 min
+  inter_arrival_ms: media 5000.00 ms | min 4999.00 | max 5001.00 | amplitude 2.00 | desvio 1.00
+  rssi: media -24.7 dBm | min -39.0 | max -23.0 | amplitude 16.0 | desvio 1.1
+  snr : media 12.43 dB | min 11.50 | max 13.75 | amplitude 2.25 | desvio 0.38
+  deriva do rssi: +0.013 dB/min  (total +1.1 dB na coleta)
+  ATENCAO: snr varia so 2.25 dB - consistente com o estimador saturado. Como feature, e quase constante.
+
+CSV escrito em data/baseline.csv (990 linhas)

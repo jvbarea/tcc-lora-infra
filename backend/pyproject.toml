@@ -1,0 +1,21 @@
+# Backend de ingestão — FastAPI + SQLite (docs/decisoes/008-*.md).
+# Sem ORM de propósito: SQL explícito é mais legível num TCC e o schema é pequeno.
+[project]
+name = "lora-backend"
+version = "0.1.0"
+description = "Ingestao dos quadros do gateway LoRa: API REST + SQLite (fonte da verdade)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

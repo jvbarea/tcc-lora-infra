@@ -1,0 +1,8 @@
+{
+  "name": "lora_contract",
+  "version": "1.0.0",
+  "description": "Contrato compartilhado entre no e gateway: pinagem da placa, parametros de radio e layout do payload. Existe uma copia so de proposito - divergencia entre as pontas nao gera erro de compilacao, gera silencio no ar.",
+  "keywords": ["lora", "sx1262", "tcc"],
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

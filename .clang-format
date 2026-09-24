@@ -1,0 +1,13 @@
+# Formatação não é opinião: o editor aplica ao salvar e o diff fica só com o que
+# mudou de verdade. Base Google, ajustada ao estilo que o projeto já usa.
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 90
+PointerAlignment: Right
+DerivePointerAlignment: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: false
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveDeclarations: Consecutive
+# Arduino.h precisa vir primeiro em alguns contextos; não reordenar includes.
+SortIncludes: false
