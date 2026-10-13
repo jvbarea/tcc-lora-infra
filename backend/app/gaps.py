@@ -25,6 +25,15 @@ DEFAULT_PERIOD_MS = 5000.0
 RESET_TOLERANCE = 0.75  # intervalo abaixo de 75% do esperado para perda => reinicio
 
 
+def classify_gap(missing: int, interval_ms: float, to_fcnt: int, period_ms: float) -> str:
+    """'reset' ou 'rf' para UM buraco de `missing` contadores. A regra mora so aqui:
+    quem acha os buracos (classify_gaps em memoria, ou o banco em SQL) chama esta
+    funcao para decidir."""
+    expected_if_rf = (missing + 1) * period_ms
+    is_reset = (to_fcnt % FCNT_STORE_INTERVAL == 0) and (interval_ms < RESET_TOLERANCE * expected_if_rf)
+    return "reset" if is_reset else "rf"
+
+
 def classify_gaps(rows: Iterable[tuple[int, int]], period_ms: Optional[float] = None) -> dict:
     """rows: (fcnt, rx_ts_ms) de UMA sessao. Devolve contagens e a lista de buracos."""
     rows = sorted(rows, key=lambda r: r[1])
@@ -49,12 +58,10 @@ def classify_gaps(rows: Iterable[tuple[int, int]], period_ms: Optional[float] = 
         if g <= 0:
             continue
         dt = ts[i] - ts[i - 1]
-        expected_if_rf = (g + 1) * period_ms
-        is_reset = (fc[i] % FCNT_STORE_INTERVAL == 0) and (dt < RESET_TOLERANCE * expected_if_rf)
-        kind = "reset" if is_reset else "rf"
+        kind = classify_gap(g, dt, fc[i], period_ms)
         gaps.append({"from_fcnt": fc[i - 1], "to_fcnt": fc[i], "missing": g,
                      "interval_ms": dt, "kind": kind})
-        if is_reset:
+        if kind == "reset":
             skipped += g
         else:
             lost += g

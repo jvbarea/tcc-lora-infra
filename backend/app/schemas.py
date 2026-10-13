@@ -61,6 +61,22 @@ class FrameIn(BaseModel):
     rx_ts_utc: Optional[str] = Field(
         default=None, description="ISO-8601 UTC. Obrigatorio para `live`.")
 
+    # --- medidas de tempo do gateway, opcionais (ADR-013, adendo) ---
+    # Ficam fora da linha de 12 campos da serial: sao do objeto HTTP apenas.
+    delivery_ms: Optional[int] = Field(
+        default=None, ge=0,
+        description="Idade do registro quando o gateway montou o POST, pelo relogio "
+                    "monotonico dele: tempo na fila e no backlog.")
+    aead_cycles: Optional[int] = Field(
+        default=None, ge=0,
+        description="Ciclos de CPU da operacao AEAD de decifragem no gateway (so a primitiva).")
+    aead_us: Optional[float] = Field(
+        default=None, ge=0, description="A mesma operacao, em microssegundos.")
+    sec_call_us: Optional[int] = Field(
+        default=None, ge=0,
+        description="Microssegundos da validacao inteira no gateway: tag, replay e "
+                    "gravacao do contador na flash.")
+
     @field_validator("rx_ts_utc")
     @classmethod
     def _iso8601(cls, v: Optional[str]) -> Optional[str]:

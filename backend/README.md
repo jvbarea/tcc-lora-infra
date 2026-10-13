@@ -22,7 +22,7 @@ Banco: `LORA_DB` (padrão `lora.db` no diretório atual). Token: `LORA_API_TOKEN
 | Método | Rota | Para quê |
 |---|---|---|
 | `GET` | `/health` | vivo + contagem de quadros |
-| `POST` | `/frames` | um quadro ou uma lista; idempotente (reenvio é ignorado, não duplicado) |
+| `POST` | `/frames` | um quadro ou uma lista; idempotente (reenvio é ignorado, não duplicado; só completa medida de tempo que faltava, contada em `filled`) |
 | `GET` | `/frames?dev_id&session_id&gateway_id&limit&offset` | leitura para a frente de ML |
 | `GET` | `/sessions` | resumo por sessão: quadros, faixa de `fcnt`, perdidos |
 

@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor LoRa</title>
+<!-- Fontes do Google com fallback: sem internet no laboratorio, a pagina segue
+     legivel com as fontes do sistema. Nenhum outro recurso externo. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --bg: #FAFBF9; --surface: #FFFFFF; --line: #E3E8E3; --line-2: #EEF1EE;
+    --ink: #1F2A24; --ink-2: #4A564F; --muted: #6F7B73; --axis: #8A948D;
+    --accent: #0F7B5F; --accent-soft: #E4F2EC; --band: #E4F2EC;
+    --warn: #9A6108; --warn-soft: #F8ECD5;
+    --crit: #B4453A; --crit-soft: #F6E0DC;
+    --neutral-soft: #EEF1EE;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+    --body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+    --mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: var(--body); font-size: 14px; line-height: 1.45; padding-inline: 24px; padding-block: 24px 40px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .mono { font-family: var(--mono); }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--line); }
+  .muted { color: var(--muted); }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  h1 { font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.05; margin: 4px 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg { display: flex; border: 1px solid var(--line); background: var(--surface); border-radius: 3px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 7px 14px; font: 500 13px var(--body); color: var(--muted); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; }
+  select { border: 1px solid var(--line); background: var(--surface); border-radius: 3px; padding: 7px 10px; font: 12.5px var(--mono); color: var(--ink); max-width: 280px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 3px; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .chip.ok { background: var(--accent-soft); color: var(--accent); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.crit { background: var(--crit-soft); color: var(--crit); }
+  .chip.neutral { background: var(--neutral-soft); color: var(--ink-2); }
+
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .kpi .v { font-family: var(--display); font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .kpi .v small { font-size: 16px; color: var(--muted); font-weight: 500; }
+  .kpi .d { font-size: 12.5px; color: var(--muted); }
+  .kpi .v.good { color: var(--accent); } .kpi .v.bad { color: var(--crit); }
+
+  .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .chart { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; position: relative; }
+  .chart .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .chart .title { font-weight: 600; } .chart .title span { color: var(--muted); font-weight: 400; }
+  .chart .meta { font: 12px var(--mono); color: var(--muted); text-align: right; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .axis { font: 10px var(--mono); fill: var(--axis); }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: #FFFFFF; font: 11px var(--mono); padding: 6px 9px; border-radius: 3px; white-space: nowrap; line-height: 1.5; }
+  .tip[hidden] { display: none; }
+
+  .row2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+  .panel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .panel .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .sec .v { font-family: var(--display); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sec .v.bad { color: var(--crit); }
+  .reserved { border-style: dashed; }
+
+  .row3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--line-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.num { font: 12.5px var(--mono); }
+  tr.sess { cursor: pointer; } tr.sess:hover td { background: var(--bg); }
+  tr.sess.sel td { background: var(--accent-soft); }
+
+  footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .banner { padding: 10px 14px; background: var(--crit-soft); color: var(--crit); border: 1px solid #EBC6BF; font-size: 13px; }
+  .banner[hidden] { display: none; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .charts, .row2, .row3 { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">tcc-lora-infra · monitor do enlace</div>
+      <h1>Monitor LoRa</h1>
+      <div class="sub" id="ident">carregando…</div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Janela de tempo">
+        <button type="button" id="w15" data-win="15">15 min</button>
+        <button type="button" id="w60" data-win="60" aria-pressed="true">1 h</button>
+        <button type="button" id="wall" data-win="all">sessão</button>
+      </div>
+      <select id="sessSel" aria-label="Sessão"><option value="auto">mais recente (automático)</option></select>
+      <span class="chip neutral" id="liveChip"><span class="dot"></span>conectando</span>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="kpis" aria-label="Estado agora">
+    <div class="card kpi"><div class="eyebrow">último quadro</div><div class="v" id="kLast">—</div><div class="d" id="kLastD">&nbsp;</div></div>
+    <div class="card kpi"><div class="eyebrow">quadros</div><div class="v" id="kFrames">—</div><div class="d" id="kFramesD">&nbsp;</div></div>
+    <div class="card kpi"><div class="eyebrow">perda de RF</div><div class="v" id="kPer">—</div><div class="d" id="kPerD">&nbsp;</div></div>
+    <div class="card kpi"><div class="eyebrow">cadência</div><div class="v" id="kCad">—</div><div class="d" id="kCadD">&nbsp;</div></div>
+    <div class="card kpi"><div class="eyebrow">uplink</div><div class="v" id="kUp">—</div><div class="d" id="kUpD">&nbsp;</div></div>
+  </section>
+
+  <section class="charts" aria-label="Séries temporais">
+    <div class="card chart" id="cRssi">
+      <div class="top"><div class="title">RSSI <span>dBm</span></div><div class="meta" id="mRssi"></div></div>
+      <svg viewBox="0 0 400 200" id="sRssi" role="img" aria-label="RSSI ao longo do tempo"></svg>
+      <div class="tip" id="tRssi" hidden></div>
+    </div>
+    <div class="card chart" id="cSnr">
+      <div class="top"><div class="title">SNR <span>dB</span></div><div class="meta" id="mSnr"></div></div>
+      <svg viewBox="0 0 400 200" id="sSnr" role="img" aria-label="SNR ao longo do tempo"></svg>
+      <div class="tip" id="tSnr" hidden></div>
+    </div>
+    <div class="card chart" id="cIa">
+      <div class="top"><div class="title">Intervalo entre quadros <span>ms</span></div><div class="meta" id="mIa"></div></div>
+      <svg viewBox="0 0 400 200" id="sIa" role="img" aria-label="Intervalo entre quadros ao longo do tempo"></svg>
+      <div class="tip" id="tIa" hidden></div>
+    </div>
+  </section>
+
+  <section class="charts" aria-label="Tempo de processamento e de entrega">
+    <div class="card chart" id="cAead">
+      <div class="top"><div class="title">Decifragem <span>µs</span></div><div class="meta" id="mAead"></div></div>
+      <svg viewBox="0 0 400 200" id="sAead" role="img" aria-label="Tempo da operação de decifragem por quadro"></svg>
+      <div class="tip" id="tAead" hidden></div>
+    </div>
+    <div class="card chart" id="cCall">
+      <div class="top"><div class="title">Validação no gateway <span>ms</span></div><div class="meta" id="mCall"></div></div>
+      <svg viewBox="0 0 400 200" id="sCall" role="img" aria-label="Tempo da validação inteira no gateway por quadro"></svg>
+      <div class="tip" id="tCall" hidden></div>
+    </div>
+    <div class="card chart" id="cDeliv">
+      <div class="top"><div class="title">Entrega <span>ms</span></div><div class="meta" id="mDeliv"></div></div>
+      <svg viewBox="0 0 400 200" id="sDeliv" role="img" aria-label="Tempo do rádio até o envio ao backend por quadro"></svg>
+      <div class="tip" id="tDeliv" hidden></div>
+    </div>
+  </section>
+  <div class="muted" style="font-size:12px; margin-top:-8px">
+    Decifragem: só a operação do algoritmo. Validação: a chamada inteira, com tag, replay e gravação do contador na flash.
+    Entrega: do instante de recepção até o gateway montar o envio, pelo relógio dele; "até o banco" soma a rede e a diferença de relógio entre gateway e servidor.
+    Medidas feitas no gateway: o nó não envia tempos.
+  </div>
+
+  <section class="row2">
+    <div class="card panel">
+      <div class="top"><div style="font-weight:600">Segurança do enlace</div><div class="mono muted" style="font-size:12px" id="secMeta"></div></div>
+      <div class="sec">
+        <div><div class="eyebrow">autenticados</div><div class="v" id="sAuthOk">—</div></div>
+        <div><div class="eyebrow">replay rejeitado</div><div class="v" id="sReplay">—</div></div>
+        <div><div class="eyebrow">tag inválida</div><div class="v" id="sAuth">—</div></div>
+        <div><div class="eyebrow">crc inválido</div><div class="v" id="sCrc">—</div></div>
+      </div>
+      <div class="muted" style="font-size:12px" id="secNote"></div>
+    </div>
+    <div class="card panel reserved">
+      <div style="font-weight:600">Anomalias</div>
+      <div class="muted" style="font-size:13px">Reservado para a frente de ML. Quando houver modelo conectado, os eventos sinalizados aparecem aqui e como marcas nas séries acima.</div>
+      <div><span class="chip neutral">sem modelo conectado</span></div>
+    </div>
+  </section>
+
+  <section class="row3">
+    <div class="card panel">
+      <div style="font-weight:600">Sessões</div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>sessão</th><th>quadros</th><th>fcnt</th><th>perda RF</th><th>pulados</th><th>início</th><th>fim</th></tr></thead>
+        <tbody id="sessBody"></tbody>
+      </table></div>
+      <div class="muted" style="font-size:12px">Clique numa sessão para inspecioná-la. "Pulados" são números de <span class="mono">fcnt</span> que o nó saltou ao reiniciar — nunca foram transmitidos, não são perda.</div>
+    </div>
+    <div class="card panel">
+      <div class="top"><div style="font-weight:600">Últimos quadros</div><div class="mono muted" style="font-size:12px">mais recentes primeiro</div></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>fcnt</th><th>hora</th><th>rssi</th><th>snr</th><th>intervalo</th><th>temp</th><th>lux</th><th>decifr. µs</th><th>entrega ms</th><th>origem</th></tr></thead>
+        <tbody id="lastBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Fonte: <span class="mono">/stats · /frames · /sessions · /heartbeat</span> · atualiza a cada 5 s · somente leitura · <a href="/docs">API (Swagger)</a></div>
+    <div id="foot"></div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------- estado
+  const POLL_MS = 5000;
+  const MAX_FRAMES = 10000;
+  const state = {
+    auto: true, target: null,          // {gateway_id, session_id, dev_id}
+    win: 60,                           // minutos, ou null = sessão inteira
+    frames: [], key: null, winKey: null,
+    stats: null, sessions: [], hb: null,
+    hoverRx: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const nf = (v, d) => v == null ? "—" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const int = (v) => v == null ? "—" : Number(v).toLocaleString("pt-BR");
+
+  async function getJSON(url) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(url + " -> HTTP " + r.status);
+    return r.json();
+  }
+
+  // --------------------------------------------------------------- tempo
+  // O eixo usa rx_ts_ms (monotonico, do gateway). O horario local vem de um
+  // quadro com rx_ts_utc: desloca-se o millis() para o relogio de parede.
+  function clockOffset(frames) {
+    for (const f of frames) if (f.rx_ts_utc) {
+      const t = Date.parse(f.rx_ts_utc);
+      if (!isNaN(t)) return t - f.rx_ts_ms;
+    }
+    return null;
+  }
+  function hhmm(ms, off, sec) {
+    if (off == null) return "+" + Math.round(ms / 60000) + " min";
+    return new Date(ms + off).toLocaleTimeString("pt-BR", sec ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+  }
+  function fmtUtcLocal(utc, withDate) {
+    if (!utc) return "—";
+    const d = new Date(utc);
+    if (isNaN(d)) return "—";
+    const t = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return withDate ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + t : t;
+  }
+  function ago(s) {
+    if (s == null) return "—";
+    if (s < 0) s = 0;
+    if (s < 90) return Math.round(s) + " s";
+    if (s < 5400) return Math.round(s / 60) + " min";
+    if (s < 172800) return (s / 3600).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " h";
+    return Math.round(s / 86400) + " d";
+  }
+
+  // --------------------------------------------------------------- dados
+  function keyOf(t) { return t ? t.gateway_id + "|" + t.session_id + "|" + t.dev_id : null; }
+  function qs(t, extra) {
+    const p = new URLSearchParams({ gateway_id: t.gateway_id, session_id: t.session_id, dev_id: t.dev_id });
+    for (const k in (extra || {})) if (extra[k] != null) p.set(k, extra[k]);
+    return p.toString();
+  }
+
+  function pickTarget() {
+    if (!state.auto && state.target) return state.target;
+    if (!state.sessions.length) return null;
+    // Mais recente = maior last_utc; sessões de replay (sem utc) ficam por último.
+    const s = [...state.sessions].sort((a, b) => String(b.last_utc || "").localeCompare(String(a.last_utc || "")))[0];
+    return { gateway_id: s.gateway_id, session_id: s.session_id, dev_id: s.dev_id };
+  }
+
+  async function refresh() {
+    try {
+      state.sessions = (await getJSON("/sessions")) || [];
+      const t = pickTarget();
+      if (!t) { renderEmpty(); showBanner(null); return; }
+      state.target = t;
+
+      const winKey = state.win == null ? "all" : String(state.win);
+      const key = keyOf(t);
+      const full = key !== state.key || winKey !== state.winKey || !state.frames.length;
+
+      state.stats = await getJSON("/stats?" + qs(t, { window_minutes: state.win }));
+
+      if (full) {
+        // Carga completa: os mais recentes primeiro, invertidos para ordem temporal.
+        const since = state.win != null && state.stats && state.stats.last_rx_ts_ms != null
+          ? Math.max(0, state.stats.last_rx_ts_ms - state.win * 60000) : null;
+        const rows = (await getJSON("/frames?" + qs(t, { newest_first: true, limit: MAX_FRAMES, since_ms: since }))) || [];
+        state.frames = rows.reverse();
+        state.key = key; state.winKey = winKey;
+      } else {
+        // Incremental: só o que chegou depois do último quadro que temos.
+        const last = state.frames[state.frames.length - 1];
+        const rows = (await getJSON("/frames?" + qs(t, { since_ms: last.rx_ts_ms + 1, limit: MAX_FRAMES }))) || [];
+        if (rows.length) state.frames = state.frames.concat(rows);
+        if (state.win != null) {
+          const cut = state.frames[state.frames.length - 1].rx_ts_ms - state.win * 60000;
+          state.frames = state.frames.filter((f) => f.rx_ts_ms >= cut);
+        }
+        if (state.frames.length > MAX_FRAMES) state.frames = state.frames.slice(-MAX_FRAMES);
+      }
+
+      state.hb = await getJSON("/heartbeat?gateway_id=" + encodeURIComponent(t.gateway_id));
+      showBanner(null);
+      render();
+    } catch (e) {
+      showBanner("API indisponível: " + e.message + ". Tentando de novo a cada 5 s.");
+      setChip("crit", "sem conexão com a API");
+    }
+  }
+
+  function showBanner(msg) {
+    const b = $("banner");
+    if (msg) { b.textContent = msg; b.hidden = false; } else { b.hidden = true; }
+  }
+  function setChip(kind, text) {
+    const c = $("liveChip");
+    c.className = "chip " + kind;
+    c.innerHTML = '<span class="dot"></span>' + esc(text);
+  }
+
+  // --------------------------------------------------------------- render
+  const CHARTS = ["sRssi", "sSnr", "sIa", "sAead", "sCall", "sDeliv"];
+
+  function renderEmpty() {
+    $("ident").textContent = "nenhum quadro no banco ainda";
+    setChip("neutral", "aguardando dados");
+    CHARTS.forEach((id) => { $(id).innerHTML = '<text x="200" y="100" text-anchor="middle" class="axis">sem dados</text>'; });
+    $("sessBody").innerHTML = ""; $("lastBody").innerHTML = "";
+  }
+
+  function render() {
+    const s = state.stats, t = state.target, fr = state.frames, hb = state.hb;
+    const off = clockOffset(fr);
+
+    $("ident").innerHTML = "gateway <span class='mono'>" + esc(t.gateway_id) + "</span> · sessão <span class='mono'>" + esc(t.session_id) +
+      "</span> · nó <span class='mono'>dev " + esc(t.dev_id) + "</span>";
+
+    // Chip de vida: idade do último quadro pelo relógio do servidor.
+    const age = s ? s.last_age_s : null;
+    if (age == null) setChip("neutral", "sem hora do último quadro");
+    else if (age <= 15) setChip("ok", "ao vivo · último há " + ago(age));
+    else if (age <= 60) setChip("warn", "atrasado · último há " + ago(age));
+    else setChip("neutral", "parado · último há " + ago(age));
+
+    // KPIs
+    $("kLast").textContent = age == null ? "—" : "há " + ago(age);
+    $("kLastD").innerHTML = s && s.last_fcnt != null ? "fcnt <span class='mono'>" + int(s.last_fcnt) + "</span> · " + fmtUtcLocal(s.last_utc) : "&nbsp;";
+
+    $("kFrames").textContent = s ? int(s.frames) : "—";
+    const span = fr.length > 1 ? (fr[fr.length - 1].rx_ts_ms - fr[0].rx_ts_ms) / 60000 : 0;
+    $("kFramesD").textContent = s ? (state.win == null ? "sessão inteira" : "últimos " + state.win + " min") + " · " + nf(span, 0) + " min de dados" : "";
+
+    const per = s ? s.per_rf_pct : null;
+    const kp = $("kPer");
+    kp.innerHTML = per == null ? "—" : nf(per, 3) + " <small>%</small>";
+    kp.className = "v " + (per == null ? "" : per === 0 ? "good" : "bad");
+    $("kPerD").textContent = s ? int(s.lost_rf) + " perdidos no ar" + (s.skipped_reset ? " · " + int(s.skipped_reset) + " pulados por reinício, não perdidos" : "") : "";
+
+    const iv = s ? s.interval : null;
+    $("kCad").innerHTML = iv && iv.mean != null ? nf(iv.mean, 0) + " <small>ms</small>" : "—";
+    $("kCadD").textContent = iv && iv.mean != null ? "média " + nf(iv.mean, 2) + " · desvio " + nf(iv.std, 2) + " ms" : "";
+
+    const src = s ? s.sources : null;
+    const tot = src ? src.live + src.backfill + src.serial : 0;
+    $("kUp").innerHTML = tot ? nf(100 * src.live / tot, 0) + " <small>% live</small>" : "—";
+    if (hb) {
+      const hbAge = (Date.now() - Date.parse(hb.received_at)) / 1000;
+      $("kUpD").textContent = "backlog " + int(hb.backlog) + " · falhas " + int(hb.post_failures) + " · wifi " + (hb.wifi_up ? "ok" : "off") +
+        " · ntp " + (hb.ntp_synced ? "ok" : "--") + (hbAge > 90 ? " · heartbeat há " + ago(hbAge) : "");
+    } else {
+      $("kUpD").textContent = src ? "backfill " + int(src.backfill) + " · sem heartbeat do gateway" : "";
+    }
+
+    // Séries
+    const gaps = (s && s.gaps) || [];
+    chart("sRssi", "tRssi", fr, (f) => f.rssi, { pad: 2, step: 2, fmt: (v) => nf(v, 1), unit: "dBm", off, gaps, withLabel: true });
+    chart("sSnr", "tSnr", fr, (f) => f.snr, { minSpan: 4, step: 1, fmt: (v) => nf(v, 2), unit: "dB", off, gaps });
+    const iaVals = consecutiveIntervals(fr);
+    chart("sIa", "tIa", fr, (f) => iaVals.get(f.fcnt), { fixed: [4980, 5020], step: 10, band: [4995, 5005], dots: true, fmt: (v) => int(v), unit: "ms", off, gaps });
+
+    $("mRssi").textContent = s && s.rssi.mean != null ? "média " + nf(s.rssi.mean, 1) + " · mín " + nf(s.rssi.min, 0) + " · máx " + nf(s.rssi.max, 0) : "";
+    if (s && s.snr.mean != null && s.frames >= 50 && (s.snr.max - s.snr.min) < 3) {
+      $("mSnr").innerHTML = '<span class="chip warn"><span class="dot"></span>saturado · faixa ' + esc(nf(s.snr.max - s.snr.min, 1)) + " dB</span>";
+    } else {
+      $("mSnr").textContent = s && s.snr.mean != null ? "média " + nf(s.snr.mean, 2) + " · faixa " + nf(s.snr.max - s.snr.min, 2) : "";
+    }
+    const out = [...iaVals.values()].filter((v) => v < 4980 || v > 5020).length;
+    $("mIa").textContent = "alvo 5000 · faixa ±5" + (out ? " · " + out + " fora da escala" : "");
+
+    // Tempo: decifragem (só a operação), validação inteira e entrega. Só há
+    // pontos onde o gateway mediu; sessões antigas ou do caminho AES ficam vazias.
+    const noTime = "sem medida de tempo nesta sessão";
+    chart("sAead", "tAead", fr, (f) => f.aead_us, { minSpan: 10, pad: 2, step: 5, fmt: (v) => nf(v, 1), unit: "µs", off, gaps, empty: noTime });
+    chart("sCall", "tCall", fr, (f) => f.sec_call_us == null ? null : f.sec_call_us / 1000, { minSpan: 2, pad: 0.5, step: 1, min0: true, dots: true, fmt: (v) => nf(v, 2), unit: "ms", off, gaps, empty: noTime });
+    chart("sDeliv", "tDeliv", fr, (f) => f.delivery_ms, { minSpan: 40, pad: 5, step: 10, min0: true, dots: true, fmt: (v) => int(v), unit: "ms", off, gaps, empty: "sem medida de entrega nesta sessão" });
+
+    const T = (s && s.timing) || {};
+    const tm = (name) => (T[name] && T[name].n ? T[name] : null);
+    const aead = tm("aead_us"), cyc = tm("aead_cycles"), call = tm("sec_call_us"), deliv = tm("delivery_ms"), ing = tm("ingest_delay_ms");
+    $("mAead").textContent = aead ? "média " + nf(aead.mean, 1) + " · máx " + nf(aead.max, 1) + (cyc ? " · " + int(Math.round(cyc.mean)) + " ciclos" : "") : "";
+    $("mCall").textContent = call ? "média " + nf(call.mean / 1000, 2) + " · máx " + nf(call.max / 1000, 1) : "";
+    $("mDeliv").textContent = deliv ? "média " + int(Math.round(deliv.mean)) + " · máx " + int(deliv.max) + (ing ? " · até o banco " + int(Math.round(ing.mean)) : "") : "";
+
+    // Segurança (heartbeat do gateway)
+    if (hb) {
+      $("sAuthOk").textContent = int(hb.rx);
+      setBad("sReplay", hb.rejected_replay); setBad("sAuth", hb.rejected_auth); setBad("sCrc", hb.rejected_crc);
+      $("secMeta").textContent = "AEAD " + (hb.aead || "—") + (aead ? " · decifragem média " + nf(aead.mean, 1) + " µs" : "");
+      $("secNote").textContent = "contadores desde o boot do gateway · heartbeat recebido às " + fmtUtcLocal(hb.received_at);
+    } else {
+      ["sAuthOk", "sReplay", "sAuth", "sCrc"].forEach((id) => { $(id).textContent = "—"; $(id).className = "v"; });
+      $("secMeta").textContent = "";
+      $("secNote").textContent = "Aguardando o heartbeat do gateway (POST /heartbeat). Os mesmos contadores estão na linha # vivo da serial.";
+    }
+
+    renderSessions();
+    renderLast(off);
+    $("foot").textContent = "atualizado às " + new Date().toLocaleTimeString("pt-BR");
+  }
+
+  function setBad(id, v) { const e = $(id); e.textContent = int(v); e.className = "v" + (v > 0 ? " bad" : ""); }
+
+  // Intervalo só entre quadros CONSECUTIVOS (fcnt + 1): um buraco — reinício
+  // ou perda — não é cadência. Mesma regra de backend/app/gaps.py.
+  function consecutiveIntervals(fr) {
+    const m = new Map();
+    for (let i = 1; i < fr.length; i++) {
+      if (fr[i].fcnt - fr[i - 1].fcnt === 1) m.set(fr[i].fcnt, fr[i].rx_ts_ms - fr[i - 1].rx_ts_ms);
+    }
+    return m;
+  }
+
+  function niceRange(vals, o) {
+    if (o.fixed) return o.fixed;
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (o.minSpan && hi - lo < o.minSpan) { const c = (lo + hi) / 2; lo = c - o.minSpan / 2; hi = c + o.minSpan / 2; }
+    lo -= o.pad || 0; hi += o.pad || 0;
+    const st = o.step || 1;
+    lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+    // Quatro divisões iguais com marcas redondas: o vão vira múltiplo de quatro
+    // passos, e a sobra é repartida entre os dois lados.
+    const unit = 4 * st;
+    const span = Math.max(unit, Math.ceil((hi - lo) / unit - 1e-9) * unit);
+    lo -= Math.floor((span - (hi - lo)) / 2 / st) * st;
+    if (o.min0 && lo < 0) lo = 0;
+    return [lo, lo + span];
+  }
+
+  // Marca de eixo: inteira quando o valor é inteiro, senão duas casas.
+  const axisLabel = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? int(Math.round(v)) : nf(v, 2));
+
+  const X0 = 40, X1 = 392, Y0 = 12, Y1 = 172;
+
+  function chart(svgId, tipId, fr, acc, o) {
+    const svg = $(svgId);
+    const pts = fr.map((f) => ({ f, v: acc(f) })).filter((p) => p.v != null);
+    if (pts.length < 2) { svg.innerHTML = '<text x="216" y="100" text-anchor="middle" class="axis">' + esc(o.empty || "aguardando dados") + '</text>'; svg._map = null; hideTip(tipId); return; }
+
+    const [lo, hi] = niceRange(pts.map((p) => p.v), o);
+    const t0 = fr[0].rx_ts_ms, t1 = Math.max(fr[fr.length - 1].rx_ts_ms, t0 + 1);
+    const xs = (ms) => X0 + (X1 - X0) * (ms - t0) / (t1 - t0);
+    const ys = (v) => Y1 - (Y1 - Y0) * (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo);
+    let h = "";
+
+    if (o.band) h += `<rect x="${X0}" y="${ys(o.band[1]).toFixed(1)}" width="${X1 - X0}" height="${(ys(o.band[0]) - ys(o.band[1])).toFixed(1)}" fill="#E4F2EC"></rect>`;
+
+    // Grade e eixo y: 5 linhas.
+    for (let k = 0; k <= 4; k++) {
+      const v = lo + (hi - lo) * k / 4, y = ys(v);
+      h += `<line x1="${X0}" y1="${y.toFixed(1)}" x2="${X1}" y2="${y.toFixed(1)}" stroke="${k === 0 ? "#D9DFD9" : "#EEF1EE"}" stroke-width="1"></line>`;
+      h += `<text x="${X0 - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" class="axis">${esc(axisLabel(v))}</text>`;
+    }
+    // Eixo x: início, meio, fim.
+    [[t0, "start"], [(t0 + t1) / 2, "middle"], [t1, "end"]].forEach(([ms, a]) => {
+      h += `<text x="${xs(ms).toFixed(1)}" y="192" text-anchor="${a}" class="axis">${esc(hhmm(ms, o.off))}</text>`;
+    });
+
+    // Buracos de fcnt: reinício (âmbar, tracejado) ou perda de RF (vermelho).
+    const byF = new Map(fr.map((f) => [f.fcnt, f]));
+    o.gaps.forEach((g) => {
+      const f = byF.get(g.to_fcnt); if (!f) return;
+      const x = xs(f.rx_ts_ms).toFixed(1), col = g.kind === "reset" ? "#9A6108" : "#B4453A";
+      h += `<line x1="${x}" y1="${Y0}" x2="${x}" y2="${Y1}" stroke="${col}" stroke-width="1" stroke-dasharray="3 3"><title>${esc(g.kind === "reset" ? "reinício do nó" : "perda de RF")}: fcnt ${g.from_fcnt}→${g.to_fcnt}, ${g.missing} faltando</title></line>`;
+      if (o.withLabel) h += `<text x="${(+x + 5).toFixed(1)}" y="${Y0 + 12}" class="axis" style="fill:${col}">${esc(g.kind === "reset" ? "reinício" : "perda")} · ${g.from_fcnt}→${g.to_fcnt}</text>`;
+    });
+
+    if (o.dots) {
+      pts.forEach((p) => {
+        const clipped = p.v < lo || p.v > hi;
+        h += `<circle cx="${xs(p.f.rx_ts_ms).toFixed(1)}" cy="${ys(p.v).toFixed(1)}" r="${pts.length > 400 ? 2 : 3}" fill="${clipped ? "#B4453A" : "#0F7B5F"}" stroke="#FFFFFF" stroke-width="1"></circle>`;
+      });
+    } else {
+      // Linha quebrada nos buracos: nunca desenhar através de quadro que não chegou.
+      let d = "", prev = null;
+      pts.forEach((p) => {
+        const brk = !prev || p.f.fcnt - prev.f.fcnt !== 1;
+        d += (brk ? "M" : "L") + xs(p.f.rx_ts_ms).toFixed(1) + " " + ys(p.v).toFixed(1) + " ";
+        prev = p;
+      });
+      h += `<path d="${d}" fill="none" stroke="#0F7B5F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`;
+    }
+
+    // Camada de hover (crosshair sincronizado entre os três gráficos).
+    if (state.hoverRx != null && state.hoverRx >= t0 && state.hoverRx <= t1) {
+      const p = nearest(pts, state.hoverRx);
+      if (p) {
+        const x = xs(p.f.rx_ts_ms).toFixed(1);
+        h += `<line x1="${x}" y1="${Y0}" x2="${x}" y2="${Y1}" stroke="#8A948D" stroke-width="1" stroke-dasharray="2 3"></line>`;
+        h += `<circle cx="${x}" cy="${ys(p.v).toFixed(1)}" r="4.5" fill="#0F7B5F" stroke="#FFFFFF" stroke-width="2"></circle>`;
+        showTip(tipId, svg, +x, `${hhmm(p.f.rx_ts_ms, o.off, true)} · fcnt ${p.f.fcnt}<br><b>${esc(o.fmt(p.v))} ${o.unit}</b>`);
+      } else hideTip(tipId);
+    } else hideTip(tipId);
+
+    h += `<rect x="${X0}" y="${Y0}" width="${X1 - X0}" height="${Y1 - Y0}" fill="transparent" data-hover="1"></rect>`;
+    svg.innerHTML = h;
+    svg._map = { t0, t1 };
+  }
+
+  function nearest(pts, ms) {
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].f.rx_ts_ms < ms) lo = m; else hi = m; }
+    return Math.abs(pts[lo].f.rx_ts_ms - ms) <= Math.abs(pts[hi].f.rx_ts_ms - ms) ? pts[lo] : pts[hi];
+  }
+
+  function showTip(tipId, svg, xView, html) {
+    const tip = $(tipId), card = svg.parentElement;
+    tip.innerHTML = html; tip.hidden = false;
+    const r = svg.getBoundingClientRect(), cr = card.getBoundingClientRect();
+    const px = r.left - cr.left + xView / 400 * r.width;
+    const w = tip.offsetWidth;
+    tip.style.left = Math.max(8, Math.min(cr.width - w - 8, px + (px > cr.width / 2 ? -w - 10 : 10))) + "px";
+    tip.style.top = (r.top - cr.top + 40) + "px";
+  }
+  function hideTip(tipId) { $(tipId).hidden = true; }
+
+  function renderSessions() {
+    const cur = keyOf(state.target);
+    const rows = [...state.sessions].sort((a, b) => String(b.last_utc || "").localeCompare(String(a.last_utc || "")));
+    $("sessBody").innerHTML = rows.map((s) => {
+      const k = keyOf(s);
+      return `<tr class="sess${k === cur ? " sel" : ""}" data-k="${esc(k)}" tabindex="0">` +
+        `<td class="num">${esc(s.session_id)}</td><td class="num">${int(s.frames)}</td>` +
+        `<td class="num">${int(s.fcnt_min)}–${int(s.fcnt_max)}</td>` +
+        `<td class="num">${s.lost_rf == null ? "—" : int(s.lost_rf)}</td><td class="num">${s.skipped_reset == null ? "—" : int(s.skipped_reset)}</td>` +
+        `<td class="num">${esc(fmtUtcLocal(s.first_utc, true))}</td><td class="num">${esc(fmtUtcLocal(s.last_utc, true))}</td></tr>`;
+    }).join("");
+
+    const sel = $("sessSel"), keep = state.auto ? "auto" : cur;
+    sel.innerHTML = '<option value="auto">mais recente (automático)</option>' +
+      rows.map((s) => `<option value="${esc(keyOf(s))}">${esc(s.session_id)} · ${int(s.frames)} quadros</option>`).join("");
+    sel.value = keep;
+  }
+
+  function renderLast(off) {
+    const fr = state.frames, iv = consecutiveIntervals(fr);
+    const rows = fr.slice(-8).reverse();
+    $("lastBody").innerHTML = rows.map((f) => {
+      const chip = f.source === "live" ? "ok" : f.source === "backfill" ? "warn" : "neutral";
+      const ia = iv.get(f.fcnt);
+      return `<tr><td class="num">${int(f.fcnt)}</td><td class="num">${esc(hhmm(f.rx_ts_ms, off, true))}</td>` +
+        `<td class="num">${nf(f.rssi, 1)}</td><td class="num">${nf(f.snr, 2)}</td>` +
+        `<td class="num">${ia == null ? "—" : int(ia)}</td><td class="num">${f.temp_c == null ? "—" : nf(f.temp_c, 2)}</td>` +
+        `<td class="num">${f.lux == null ? "—" : int(f.lux)}</td>` +
+        `<td class="num">${f.aead_us == null ? "—" : nf(f.aead_us, 1)}</td><td class="num">${f.delivery_ms == null ? "—" : int(f.delivery_ms)}</td>` +
+        `<td><span class="chip ${chip}" style="font-size:10px;padding:2px 7px">${esc(f.source)}</span></td></tr>`;
+    }).join("");
+  }
+
+  // --------------------------------------------------------------- eventos
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    state.win = b.dataset.win === "all" ? null : Number(b.dataset.win);
+    refresh();
+  }));
+
+  function selectKey(k) {
+    if (k === "auto") { state.auto = true; }
+    else {
+      const [gateway_id, session_id, dev_id] = k.split("|");
+      state.auto = false; state.target = { gateway_id, session_id, dev_id: Number(dev_id) };
+    }
+    refresh();
+  }
+  $("sessSel").addEventListener("change", (e) => selectKey(e.target.value));
+  $("sessBody").addEventListener("click", (e) => { const tr = e.target.closest("tr.sess"); if (tr) selectKey(tr.dataset.k); });
+  $("sessBody").addEventListener("keydown", (e) => { if (e.key === "Enter") { const tr = e.target.closest("tr.sess"); if (tr) selectKey(tr.dataset.k); } });
+
+  CHARTS.forEach((id) => {
+    const svg = $(id);
+    svg.addEventListener("mousemove", (e) => {
+      if (!svg._map) return;
+      const r = svg.getBoundingClientRect(), xv = (e.clientX - r.left) / r.width * 400;
+      if (xv < X0 || xv > X1) return;
+      state.hoverRx = svg._map.t0 + (xv - X0) / (X1 - X0) * (svg._map.t1 - svg._map.t0);
+      if (state.stats) render();
+    });
+    svg.addEventListener("mouseleave", () => { state.hoverRx = null; if (state.stats) render(); });
+  });
+
+  // --------------------------------------------------------------- laço
+  let timer = null;
+  function schedule() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden) await refresh(); schedule(); }, POLL_MS); }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  refresh().then(schedule);
+})();
+</script>
+</body>
+</html>

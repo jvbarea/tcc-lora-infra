@@ -29,6 +29,10 @@ CONTRACT = ["dev_id", "fcnt", "rssi", "snr", "freq_mhz", "sf", "bw_khz", "cr",
             "rx_ts_ms", "inter_arrival_ms", "temp_c", "lux"]
 INT_COLS = {"dev_id", "fcnt", "sf", "cr", "rx_ts_ms", "inter_arrival_ms", "lux"}
 
+# Medidas de tempo do gateway, quando o CSV veio de um log que as tinha
+# (analyze_log.py as poe depois das 12). So vao no POST se estiverem presentes.
+TIMING = {"aead_cycles": int, "aead_us": float, "sec_call_us": int}
+
 
 def read_rows(path):
     with open(path, newline="", encoding="utf-8") as fh:
@@ -42,6 +46,10 @@ def read_rows(path):
                     row[k] = int(float(v))
                 else:
                     row[k] = float(v)
+            for k, cast in TIMING.items():
+                v = raw.get(k)
+                if v not in (None, ""):
+                    row[k] = cast(float(v))
             yield row
 
 
@@ -100,7 +108,7 @@ def main():
             print(json.dumps(f))
         return
 
-    tot = {"received": 0, "inserted": 0, "ignored": 0}
+    tot = {"received": 0, "inserted": 0, "filled": 0, "ignored": 0}
     try:
         for i in range(0, len(frames), a.batch):
             r = post(a.api, a.token, frames[i:i + a.batch])
@@ -109,7 +117,10 @@ def main():
     except urllib.error.URLError as exc:
         sys.exit(f"nao consegui falar com {a.api}: {exc}")
 
-    print(f"recebidos {tot['received']} | inseridos {tot['inserted']} | ignorados {tot['ignored']}")
+    print(f"recebidos {tot['received']} | inseridos {tot['inserted']} | "
+          f"completados {tot['filled']} | ignorados {tot['ignored']}")
+    if tot["filled"]:
+        print("  (completados = ja existiam e ganharam as medidas de tempo que faltavam)")
     if tot["ignored"]:
         print("  (ignorados = ja existiam: reenvio e idempotente)")
 

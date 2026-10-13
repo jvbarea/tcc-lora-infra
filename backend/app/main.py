@@ -76,12 +76,14 @@ def create_app(db_path: Optional[str] = None, token: Optional[str] = None) -> Fa
         body: Union[list[FrameIn], FrameIn] = Body(...),
         con=Depends(get_con),
     ):
+        # `filled`: quadros que ja existiam e ganharam uma medida de tempo que
+        # faltava (ver db.insert_frames). Nada alem disso muda num reenvio.
         frames = body if isinstance(body, list) else [body]
         if not frames:
-            return {"received": 0, "inserted": 0, "ignored": 0}
+            return {"received": 0, "inserted": 0, "ignored": 0, "filled": 0}
         payload = [f.model_dump(mode="json") for f in frames]
-        inserted, ignored = dbm.insert_frames(con, payload, now_iso())
-        return {"received": len(frames), "inserted": inserted, "ignored": ignored}
+        inserted, filled, ignored = dbm.insert_frames(con, payload, now_iso())
+        return {"received": len(frames), "inserted": inserted, "ignored": ignored, "filled": filled}
 
     @app.post("/heartbeat", tags=["ingestao"], dependencies=[Depends(require_token)],
               summary="Contadores do gateway (seguranca e uplink), a cada ~30 s")

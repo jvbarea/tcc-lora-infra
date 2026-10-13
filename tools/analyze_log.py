@@ -9,13 +9,27 @@ que tenha Python e chegar no mesmo numero faz parte de o TCC ser reproduzivel.
 
 A regra de parsing e a convencao do log do gateway: linhas de dado comecam com
 '{', todo o resto comeca com '#' e e ignorado.
+
+Unica excecao: a linha de tempo da biblioteca AsconSecure
+(`# asconSecure: decifra ...`), que precede o quadro a que se refere. Os tres
+numeros dela entram no quadro como aead_cycles, aead_us e sec_call_us, e no
+CSV como colunas a mais, DEPOIS das 12 do contrato. Um log sem essas linhas
+(caminho AES, coletas antigas) gera o CSV de 12 colunas de sempre.
 """
 
 import argparse
 import csv
 import json
+import re
 import statistics
 import sys
+from pathlib import Path
+
+# A regra que separa salto por reinicio de perda de RF mora num lugar so,
+# backend/app/gaps.py — a mesma que a API usa. So biblioteca padrao: importar
+# nao puxa FastAPI.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+from app.gaps import classify_gaps  # noqa: E402
 
 # Ordem canonica dos campos (secao 3.2.2). Nao reordenar nem renomear: e o que
 # permite comparar a coleta de campo com o dataset Tour Perret sem retrabalho.
@@ -24,10 +38,19 @@ FIELDS = [
     "rx_ts_ms", "inter_arrival_ms", "temp_c", "lux",
 ]
 
+# Medidas de tempo do gateway (ADR-013). Opcionais, sempre depois dos 12.
+TIMING_FIELDS = ["aead_cycles", "aead_us", "sec_call_us"]
+
+# asconSecure: decifra 4 B: 53348 ciclos (222.3 us) | chamada inteira: 979064 ciclos (4079.4 us)
+TIMING_LINE = re.compile(
+    r"asconSecure: decifra \d+ B: (\d+) ciclos \(([\d.]+) us\)"
+    r" \| chamada inteira: \d+ ciclos \(([\d.]+) us\)")
+
 
 def read_frames(path):
     """Devolve (frames, n_ignoradas, n_malformadas)."""
     frames, ignored, malformed = [], 0, 0
+    timing = None  # medida a espera do quadro que vem logo depois dela
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
             line = line.strip()
@@ -35,9 +58,18 @@ def read_frames(path):
                 continue
             if not line.startswith("{"):
                 ignored += 1
+                m = TIMING_LINE.search(line)
+                if m:
+                    timing = {"aead_cycles": int(m.group(1)),
+                              "aead_us": float(m.group(2)),
+                              "sec_call_us": round(float(m.group(3)))}
                 continue
             try:
-                frames.append(json.loads(line))
+                frame = json.loads(line)
+                if timing is not None:
+                    frame.update(timing)
+                frames.append(frame)
+                timing = None
             except json.JSONDecodeError:
                 # Ultima linha truncada quando o monitor foi interrompido, ou
                 # linha partida ao meio. Nao e motivo para abortar a analise.
@@ -97,43 +129,54 @@ def analyze_session(idx, frames, total_sessions):
         print("  nenhum quadro com fcnt")
         return
 
-    span = fcnts[-1] - fcnts[0] + 1
-    received = len(fcnts)
-    lost = span - received
-
+    g = classify_gaps([(f["fcnt"], f["rx_ts_ms"]) for f in frames if "fcnt" in f])
     duration_s = (frames[-1]["rx_ts_ms"] - frames[0]["rx_ts_ms"]) / 1000.0
 
-    print(f"  quadros recebidos: {received}")
-    print(f"  fcnt de {fcnts[0]} a {fcnts[-1]} (esperados {span})")
-    print(f"  perdidos: {lost}  ->  PER {100.0 * lost / span:.2f}%")
+    print(f"  quadros recebidos: {g['received']}")
+    print(f"  fcnt de {min(fcnts)} a {max(fcnts)} (esperados {g['expected']})")
+    # Pulados por reinicio NAO sao perda: o no persiste o fcnt em blocos e, ao
+    # reiniciar, recomeca no proximo multiplo — esses numeros nunca foram ao ar.
+    print(f"  pulados por reinicio do no: {g['skipped_reset']}")
+    per = 100.0 * g["lost_rf"] / g["expected"] if g["expected"] else 0.0
+    print(f"  perdidos no ar (RF): {g['lost_rf']}  ->  PER {per:.3f}%")
     print(f"  duracao: {duration_s / 60.0:.1f} min")
 
     # Buracos explicitos ajudam a ver se a perda e isolada ou em rajada — sao
     # fenomenos diferentes e um detector de anomalias trata cada um de um jeito.
-    gaps = []
-    for a, b in zip(fcnts, fcnts[1:]):
-        if b - a > 1:
-            gaps.append((a, b, b - a - 1))
-    if gaps:
-        print(f"  buracos ({len(gaps)}):")
-        for a, b, n in gaps[:20]:
-            print(f"    entre fcnt {a} e {b}: {n} quadro(s)")
-        if len(gaps) > 20:
-            print(f"    ... e mais {len(gaps) - 20}")
+    if g["gaps"]:
+        print(f"  buracos ({len(g['gaps'])}):")
+        for x in g["gaps"][:20]:
+            kind = "reinicio do no" if x["kind"] == "reset" else "perda de RF"
+            print(f"    fcnt {x['from_fcnt']} -> {x['to_fcnt']}: {x['missing']} faltando"
+                  f" em {x['interval_ms']} ms  ({kind})")
+        if len(g["gaps"]) > 20:
+            print(f"    ... e mais {len(g['gaps']) - 20}")
 
-    # O primeiro quadro de CADA sessao e descartado, sempre. Na primeira sessao
-    # o valor e null (nao existe intervalo anterior). Nas seguintes e pior: o
-    # gateway nao sabe que o no reiniciou, entao mede o intervalo contra o ultimo
-    # quadro da sessao ANTERIOR — um valor que atravessa o reset e nao descreve
-    # cadencia nenhuma. Incluir esse ponto desloca a media e explode o desvio.
-    inter = [f["inter_arrival_ms"] for f in frames[1:]
-             if f.get("inter_arrival_ms") is not None]
-    describe("inter_arrival_ms", inter, "ms")
+    # Cadencia medida SO entre quadros consecutivos (fcnt + 1). Um intervalo que
+    # atravessa um buraco nao descreve cadencia: com o fcnt persistido, o
+    # reinicio do no salta para frente e nem o gateway nem a separacao de
+    # sessoes o detectam — foi assim que 14,7 s entraram na media em 24/09.
+    iv = g["interval"]
+    if iv["n"]:
+        print(f"  inter_arrival_ms (consecutivos, n={iv['n']}): media {iv['mean']:.2f} ms"
+              f" | min {iv['min']} | max {iv['max']} | desvio {iv['std'] if iv['std'] is not None else 0:.2f}")
+    else:
+        print("  inter_arrival_ms: sem pares consecutivos")
 
     rssi = [f["rssi"] for f in frames if f.get("rssi") is not None]
     snr = [f["snr"] for f in frames if f.get("snr") is not None]
     describe("rssi", rssi, "dBm", "{:.1f}")
     describe("snr ", snr, "dB", "{:.2f}")
+
+    # Tempo de processamento no gateway, quando o log traz a medida.
+    aead_us = [f["aead_us"] for f in frames if f.get("aead_us") is not None]
+    if aead_us:
+        cycles = [f["aead_cycles"] for f in frames if f.get("aead_cycles") is not None]
+        call = [f["sec_call_us"] for f in frames if f.get("sec_call_us") is not None]
+        print(f"  tempo no gateway ({len(aead_us)} quadros medidos):")
+        describe("  decifragem, so a operacao", aead_us, "us", "{:.1f}")
+        describe("  decifragem, em ciclos    ", cycles, "ciclos", "{:.0f}")
+        describe("  validacao inteira        ", call, "us", "{:.0f}")
 
     # Deriva: quanto o RSSI anda por minuto ao longo da coleta. E a pergunta que
     # 3,5 minutos de bancada nao conseguiram responder.
@@ -175,8 +218,12 @@ def main():
         analyze_session(i, session, len(sessions))
 
     if args.csv:
+        # As colunas de tempo so entram se o log as trouxe: um log sem elas
+        # continua gerando exatamente as 12 colunas do contrato.
+        has_timing = any(f.get("aead_cycles") is not None for f in frames)
+        fieldnames = FIELDS + (TIMING_FIELDS if has_timing else [])
         with open(args.csv, "w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore")
+            writer = csv.DictWriter(fh, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(frames)
         print(f"\nCSV escrito em {args.csv} ({len(frames)} linhas)")
