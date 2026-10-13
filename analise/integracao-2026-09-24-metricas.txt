@@ -1,0 +1,43 @@
+arquivo: logs/device-monitor-260924-104129.log
+linhas de dado: 857 | ignoradas (#): 154 | malformadas: 0
+  quadros recebidos: 857
+  fcnt de 116 a 1005 (esperados 890)
+  perdidos: 33  ->  PER 3.71%
+  duracao: 71.5 min
+  buracos (1):
+    entre fcnt 126 e 160: 33 quadro(s)
+  inter_arrival_ms: media 5011.33 ms | min 4996.00 | max 14712.00 | amplitude 9716.00 | desvio 331.95
+  rssi: media -33.4 dBm | min -47.0 | max -26.0 | amplitude 21.0 | desvio 3.5
+  snr : media 12.51 dB | min 11.50 | max 14.00 | amplitude 2.50 | desvio 0.43
+  deriva do rssi: +0.107 dB/min  (total +7.7 dB na coleta)
+  ATENCAO: snr varia so 2.50 dB - consistente com o estimador saturado. Como feature, e quase constante.
+
+CSV escrito em data/integracao-2026-09-24.csv (857 linhas)
+
+======================================================================
+CORRECAO (nao citar PER 3,71% nem inter_arrival 5011 +- 332 acima)
+======================================================================
+O analyze_log.py ainda nao separa salto por reinicio de perda de RF
+(pendencia 3 do docs/checkpoint-2026-09-24.md). Numeros corretos, pela
+regra de backend/app/gaps.py, conferidos contra a API (857 = 857, mesmos
+fcnt, 0 campos divergentes):
+
+  esperados 890 | recebidos 857 | pulados por reinicio do no 33 | PERDA DE RF 0
+  buraco 126->160: 33 fcnt em 14712 ms -> reinicio (160 = multiplo de 32;
+                   perda real exigiria ~170 s)
+  cadencia (so quadros consecutivos): n=855  media 4999,98 ms  desvio 1,56 ms
+                                      faixa 4996-5004 ms
+
+O inter_arrival de 14712 ms atravessa o reinicio: o fcnt persistido SALTA
+para frente, entao nem o gateway (dev_tracker) nem o ETL o tratam como
+sessao nova. Mesma classe do bug do ADR-007.
+
+RSSI: nao e deriva linear (o "+7,7 dB" acima e ajuste de reta sobre um
+degrau). Media ~ -37 dBm ate ~11:01, sobe ao longo de ~10 min, e fica em
+~ -30 a -33 dBm de 11:11 em diante. Causa nao identificavel pelos dados
+(placas movidas, pessoas ou objetos perto das antenas, temperatura).
+
+CAUSA DO DEGRAU DE RSSI (confirmada pelo operador em 24/09): a placa foi
+manipulada durante a coleta, entre ~11:01 e ~11:15. Mudanca de posicao,
+nao fenomeno de rede. Para treino/ML: tratar 10:41-11:01 e 11:15-11:53
+como dois regimes de posicao distintos, ou descartar a transicao.
