@@ -21,10 +21,11 @@ Estado exato para quem continuar (outra sessão, outro modelo). Leia junto com
 - **Relógio do notebook ~0,5 s atrasado** em relação ao NTP do gateway
   (`ingested_at` sai *antes* de `rx_ts_utc`). Não usar essa diferença como
   latência sem `w32tm /resync`.
-- Dados ficaram em `backend/lora.db` (gitignored) e no log serial em `logs/`.
-  **Ainda não foi extraído CSV** dessa coleta — fazer:
-  `py tools/analyze_log.py logs/device-monitor-260924-*.log --csv data/integracao-2026-09-24.csv`
-  (o ETL ainda conta o salto como perda — ver pendência 1).
+- Dados em `backend/lora.db` (gitignored), no log `logs/device-monitor-260924-104129.log`
+  e em **`data/integracao-2026-09-24.csv`** (857 quadros, conferido contra a API:
+  mesmos fcnt, 0 campos divergentes). Métricas e correções em
+  `analise/integracao-2026-09-24-metricas.txt`. A coleta final foi até fcnt 1005
+  (71,5 min); o **degrau de RSSI ~11:01–11:15 foi a placa sendo manipulada**.
 
 ## Papéis das placas (voltaram ao inventário original)
 
@@ -36,14 +37,14 @@ Estado exato para quem continuar (outra sessão, outro modelo). Leia junto com
 Porta COM: mudou ao longo do dia; conferir com `py -m platformio device list`
 (A tem `SER=0001`).
 
-## Trabalho em andamento: dashboard (aprovado, implementação parcial)
+## Dashboard (aprovado e implementado)
 
 Conceito aprovado pelo usuário: https://claude.ai/code/artifact/e430d58d-cf94-43e8-98ed-e06f064118b4
 (tela única de desktop, tema claro, identidade Plex + verde `#0F7B5F`).
 Arquivos de trabalho do desenho: `%TEMP%\claude\...\scratchpad\dash-concept\`
 (Main.dc.html, canvas.json) — descartáveis; o conceito publicado basta.
 
-### Feito nesta sessão (backend) — 12/12 testes passando
+### Backend (primeira parte)
 
 - `backend/app/gaps.py` (**novo**): `classify_gaps()` separa **salto por
   reinício** (fcnt novo múltiplo de 32 **e** intervalo < 75 % do esperado para
@@ -58,30 +59,24 @@ Arquivos de trabalho do desenho: `%TEMP%\claude\...\scratchpad\dash-concept\`
   `last_age_s`); **`POST /heartbeat`** (token) e **`GET /heartbeat`**;
   **`GET /`** serve `app/static/index.html`.
 
-### NÃO feito (na ordem de execução prevista)
+### Concluído depois do checkpoint (mesmo dia, 24/09)
 
-1. **`backend/app/static/index.html`** — o dashboard em si. **Não existe**; a
-   rota `/` devolve erro até existir. Implementar seguindo o conceito: HTML +
-   JS puro, **sem CDN** (o laboratório pode não ter internet; Google Fonts com
-   fallback), gráficos em SVG gerado em JS, polling a cada 5 s em
-   `/stats`, `/frames?session_id=…&limit=10000`, `/sessions`, `/heartbeat`;
-   seletor de sessão e janela (15 min / 1 h / sessão); marcas de reinício nas
-   séries; painéis Segurança e Uplink alimentados pelo `/heartbeat`.
-2. **Testes novos** em `backend/tests/test_api.py`: `/sessions` com
-   `skipped_reset`/`lost_rf` (caso 126→160), `/stats`, `/heartbeat` POST/GET,
-   `/` devolvendo HTML.
-3. **`tools/analyze_log.py`**: aplicar a mesma regra de `gaps.py` (hoje conta
-   salto como perda). Manter só biblioteca padrão.
-4. **Firmware do gateway — heartbeat HTTP**: postar em `/heartbeat` a cada
-   30 s os mesmos contadores da linha `# vivo`. Plano: `uplink.h` ganha
-   `uplink_set_link_counters(rx, replay, auth, crc)`; `main.cpp` chama isso no
-   tick do heartbeat (precisa de um contador `rejected_crc`, hoje só há diag);
-   `uplink.cpp` deriva a URL trocando o sufixo `/frames` de `BACKEND_URL` por
-   `/heartbeat` e posta `HeartbeatIn`. Compilar; gravar é do usuário.
-5. **Documentação**: adendo no ADR-008 (dashboard local-first, `/stats`,
-   `/heartbeat`), `CLAUDE.md` (estrutura `backend/app/static`, `gaps.py`;
-   comandos), `README.md` (dashboard em `/`, Swagger em `/docs`).
-6. **Commit** — nunca houve. Tudo (11 entradas) continua fora do git.
+1. **Dashboard** `backend/app/static/index.html` — servido em `/`. HTML + JS puro,
+   sem CDN (Google Fonts com fallback), SVG gerado em JS, polling de 5 s com carga
+   incremental (`since_ms`), janela 15 min / 1 h / sessão, seletor de sessão,
+   crosshair sincronizado nos três gráficos, marcas de reinício (âmbar) e perda de
+   RF (vermelho), painéis Segurança/Uplink a partir do `/heartbeat`.
+2. **Testes**: backend 18/18 (novos: `/`, `/stats`, `/heartbeat`, separação
+   reinício × perda com o caso real 126→160, `since_ms`/`newest_first`).
+3. **`tools/analyze_log.py`** importa `backend/app/gaps.py` — uma regra só. Coleta
+   de 24/09: perda de RF 0, cadência 4999,98 ± 1,56; baseline de 23/08 inalterado.
+4. **Heartbeat HTTP no gateway**: contador `rejected_crc` novo; `uplink_note_link()`
+   no tick de 30 s; `POST /heartbeat` na tarefa de uplink (URL derivada de
+   `BACKEND_URL`; não depende de NTP; sem retry). Compila — **não gravado**.
+5. Documentação: ADR-008, `CLAUDE.md`, `README.md`.
+
+**Pendente disso:** gravar o gateway novo e ver o painel Segurança preencher;
+commit destes arquivos.
 
 ## Outras pendências abertas (anteriores a hoje)
 
@@ -98,16 +93,20 @@ Arquivos de trabalho do desenho: `%TEMP%\claude\...\scratchpad\dash-concept\`
   exige variante de `protocol.h` separada da bancada (o teste
   `test_tx_power_is_bench_safe` falha de propósito acima de 5 dBm).
 - `GET /time` para tirar a dependência de NTP: proposto, não implementado.
-- Firewall: regra `lora-backend` (TCP 8000, `Any`) está **ativa**; desligar com
-  `netsh advfirewall firewall set rule name="lora-backend" new enable=no` (admin).
+- Firewall: regra `lora-backend` (TCP 8000, `Any`) existe e está **desligada**;
+  religar para a próxima sessão com o gateway:
+  `netsh advfirewall firewall set rule name="lora-backend" new enable=yes` (admin).
 
 ## Como retomar
 
 ```powershell
-cd backend; .venv\Scripts\python -m pytest -q          # 12 passam
+cd backend; .venv\Scripts\python -m pytest -q          # 18 passam
 .venv\Scripts\python -m uvicorn app.main:app --port 8000
+# http://localhost:8000/      -> dashboard
 # http://localhost:8000/docs  -> Swagger com /stats e /heartbeat
 # http://localhost:8000/stats -> agregados da ultima sessao (lora.db tem os dados de hoje)
 ```
 
-Depois: item 1 da lista acima (o `index.html`).
+Próximo com placas: gravar o gateway novo (heartbeat HTTP) e ver o painel
+Segurança do dashboard preencher. Sem placas: latência (decisão de método) ou
+a variante de alcance do `protocol.h`.

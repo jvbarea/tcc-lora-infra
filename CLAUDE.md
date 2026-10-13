@@ -76,6 +76,17 @@ não redescubra):
 - **Janela anti-replay do gateway vive em RAM** — reinício do gateway abre uma
   janela até o primeiro quadro válido. Limitação declarada; NVS no gateway é
   trabalho futuro.
+- **Ascon pela biblioteca AsconSecure do Felipe; AES-GCM intocado, só para
+  comparação** (ADR-013). Envs separados: `node_ascon`/`gateway_ascon` são o
+  padrão (sem `-e`), `node`/`gateway` são o AES. Quadro v3 = 26 B: cabeçalho
+  `versão|dev_id` autenticado como dado associado + pacote da biblioteca
+  (`contador 4|dados 4|tag 16`); o contador dela é o `fcnt`. Chave por nó,
+  gerada na placa pelo `firmware/provision`; o bloco impresso vai em
+  `gateway/src/node_keys.h`, **fora do git**. Anti-replay da biblioteca, na
+  NVS do gateway. O nó cifra o quadro seguinte logo após cada TX, para a NVS
+  e a cifra não entrarem no `inter_arrival_ms`. **Não editar** `libs/ASCON`
+  nem `libs/AsconSecure`: mudanças vêm do Felipe. **Não baixar outra
+  biblioteca Ascon.** Nó e gateway têm de estar no MESMO caminho.
 - **RadioLib + ThingPulse SSD1306.** Não usar a biblioteca `Heltec_ESP32`, que
   conflita com essa abordagem.
 
@@ -92,6 +103,10 @@ schema é o que permite comparar os dados coletados em campo com o dataset
 público Tour Perret sem retrabalho de ETL.
 
 **Ao mexer no gateway, nunca remova nem renomeie esses campos.**
+
+As medidas de tempo por quadro (`delivery_ms`, `aead_cycles`, `aead_us`,
+`sec_call_us`, adendo de 08/10 do ADR-013) vão **só no objeto HTTP**, depois
+desses 12, e são opcionais. A linha serial continua com os 12.
 
 ### Convenção do log
 
@@ -116,7 +131,7 @@ firmware/
     src/board_config.h        #   pinagem e TCXO (propriedade da placa)
     src/protocol.h            #   freq/SF/BW/CR, sync word, node_payload_t
     src/radio_init.h          #   init do SX1262, idêntico nas duas pontas
-    src/aead.h                #   AEAD: AES-128-GCM (base) | Ascon-128a (-D HAVE_ASCON)
+    src/aead.h                #   AEAD do caminho AES: AES-128-GCM (o bloco HAVE_ASCON é esboço obsoleto, ADR-013)
     src/frame.h               #   quadro v2: cabeçalho em claro (AD) + nonce derivado
     src/replay.h              #   janela anti-replay (check antes, commit após auth)
     src/fcnt_store.h          #   fcnt persistido em NVS com salto no boot (invariante do nonce)
@@ -125,8 +140,16 @@ firmware/
     src/dev_tracker.h         #   inter_arrival + sessão por dev_id (null na regressão)
     src/serialize.h           #   a ÚNICA definição do JSON (serial = 12 campos; HTTP = superconjunto)
     src/timefmt.h             #   epoch ms -> ISO-8601 UTC
-  node/     platformio.ini + src/main.cpp     # TX periódico
-  gateway/  platformio.ini + src/main.cpp     # núcleo 1: RX por interrupção + JSON na serial
+  libs/ASCON/                 # núcleo Ascon da frente de cripto: cópia SEM modificação (ver ORIGEM.md)
+  libs/AsconSecure/           # camada do Felipe: chave por nó, contador e anti-replay na NVS (idem)
+  libs/ascon_link/            # quadro v3 (26 B): nosso cabeçalho como dado associado + pacote AsconSecure
+  provision/                  # exemplo Provisionamento da AsconSecure: gera a chave do nó (UMA vez)
+  node/     src/main_ascon.cpp  (env node_ascon, PADRÃO)   # TX periódico, Ascon
+            src/main.cpp        (env node)                 # idem, AES-GCM: comparação, intocado
+  gateway/  src/main_ascon.cpp  (env gateway_ascon, PADRÃO) # núcleo 1: RX + JSON na serial, Ascon
+            src/main.cpp        (env gateway)               # idem, AES-GCM: comparação, intocado
+            src/node_keys.h.example           # copiar para node_keys.h (gitignored): bloco do provision
+            src/log/diag_print.h              # Print -> serial_log_diag: log de bibliotecas sai com '#'
             src/net/uplink.*                  # núcleo 0: Wi-Fi, NTP, fila, POST em lote, backlog
             src/net/wifi_secrets.h.example    # copiar para wifi_secrets.h (gitignored)
             src/log/serial_log.*              # serial sob mutex ('{' nunca é cortado por '#')
@@ -135,7 +158,10 @@ firmware/
   tests/test_frame/           # quadro v2 + AEAD + anti-replay (14 asserções, sem rádio)
   tests/test_gateway/         # gateway_core: JSON byte a byte, sessões, ISO-8601 (14 asserções)
   tests/test_fcnt_store/      # fcnt sobrevive a reinício sem reuso (4 asserções, usa a NVS)
-backend/                      # FastAPI + SQLite: /frames /sessions /stats /heartbeat; app/gaps.py; dashboard em / (index.html PENDENTE)
+  tests/test_ascon_link/      # quadro v3 + AsconSecure numa placa só, sem rádio (14 testes, usa a NVS)
+backend/                      # FastAPI + SQLite: /frames /sessions /stats /heartbeat; dashboard em /; Swagger em /docs
+  app/gaps.py                 #   regra única: salto por reinício × perda de RF (usada também pelo ETL)
+  app/static/index.html       #   dashboard (somente leitura, sem CDN)
 tools/analyze_log.py          # ETL do log do gateway: métricas + export CSV
 analise/                      # notebooks
 docs/                         # arquitetura, protocolo, ADRs
@@ -150,9 +176,9 @@ por `test_dir = ../tests` (que é opção de `[platformio]`, **não** de `[env:.
 
 **Nunca copiar `protocol.h` para dentro de um dos projetos.** Divergência de
 frequência, SF, BW, CR, sync word ou layout de payload entre as pontas não gera
-erro de compilação: gera "o gateway parou de receber", sem mensagem nenhuma. O
-`build_src_filter` da estrutura antiga não é mais necessário — cada projeto tem
-um `src/` só.
+erro de compilação: gera "o gateway parou de receber", sem mensagem nenhuma. Dentro de
+cada projeto, o `build_src_filter` do `platformio.ini` escolhe o `main` do
+caminho: `main_ascon.cpp` nos envs `*_ascon`, `main.cpp` nos de AES.
 
 
 ## Comandos
@@ -160,8 +186,14 @@ um `src/` só.
 Rodam da raiz do repositório, com `-d` apontando o projeto:
 
 ```powershell
-py -m platformio run -d firmware/node
-py -m platformio run -d firmware/gateway
+py -m platformio run -d firmware/node               # sem -e = Ascon (node_ascon)
+py -m platformio run -d firmware/gateway            # sem -e = Ascon (gateway_ascon)
+py -m platformio run -d firmware/node    -e node    # AES-GCM, comparação
+py -m platformio run -d firmware/gateway -e gateway # AES-GCM, comparação
+
+# Ascon, uma vez por nó: gera a chave na placa B e imprime o bloco do gateway
+py -m platformio run -d firmware/provision -t upload --upload-port COM11
+py -m platformio device monitor -p COM11 -b 115200  # copiar o bloco para gateway/src/node_keys.h
 
 py -m platformio run  -d firmware/gateway -t upload --upload-port COM6
 py -m platformio run  -d firmware/node    -t upload --upload-port COM11
@@ -171,16 +203,18 @@ py -m platformio device list
 
 py -m platformio test -d firmware/gateway --upload-port COM6    # bring-up
 py -m platformio test -d firmware/gateway -f test_frame --upload-port COM6  # quadro v2
+py -m platformio test -d firmware/node -f test_ascon_link --upload-port COM11  # quadro v3, AsconSecure
 ```
 
 Backend (PC): `py -m venv backend\.venv`, instalar `fastapi uvicorn pydantic pytest httpx`,
 `cd backend && .venv\Scripts\python -m pytest -q`, servir com `uvicorn app.main:app`.
-Teste sem placa: `py tools
-eplay_csv.py dataaseline.csv --start 2026-08-23T17:03:13-03:00`
+Teste sem placa: `py tools\replay_csv.py data\baseline.csv --start 2026-08-23T17:03:13-03:00`
 — deve dar 2 sessões, 989 quadros e 0 perdidos na longa, igual ao `analyze_log.py`.
 Ver `backend/README.md`.
 
 Sessão de integração (nó + gateway + servidor + Ascon): `docs/runbook-integracao.md`.
+
+Dashboard: `http://localhost:8000/` (servidor rodando). Swagger: `/docs`.
 
 Gateway com uplink: copiar `firmware/gateway/src/net/wifi_secrets.h.example` para
 `wifi_secrets.h` e preencher SSID, senha, `BACKEND_URL` (IP do PC) e token. Servir com
@@ -201,9 +235,27 @@ divergir. Alinhar com `py -m pip install -U platformio`.
 
 ## Checkpoint
 
-**Leia primeiro `docs/checkpoint-2026-09-24.md`**: estado exato ao fim da sessão de
-integração (dashboard em implementação parcial — backend pronto, `index.html`
-não existe; heartbeat do gateway e testes novos pendentes; nada commitado).
+**Leia primeiro `docs/checkpoint-2026-09-24.md`**: estado ao fim da sessão de
+integração de 24/09. Depois dele: o caminho Ascon (ADR-013) foi ao ar em
+08/10, com heartbeat HTTP, e o dashboard ganhou os gráficos de tempo
+(decifragem, validação no gateway, entrega). O gateway que envia essas
+medidas compila mas ainda não foi gravado; ver os adendos de 08/10 do ADR-013
+e do ADR-008.
+
+Revisão do texto do TCC (LaTeX no Prism, cópia local em `../TCC - ML + LoRa +
+Segurança/`): plano por partes em `docs/plano-revisao-texto-tcc.md`. Regras:
+sem travessão; "LoRa ponto a ponto" para a implementação; a cópia local é só
+leitura, entregar trechos para colar no Prism.
+
+Coleta automatizada com backend no Railway: planejada e adiada em 01/10; a
+coleta continua local. Plano, custo medido e pré-requisitos (incluindo o atraso
+do contador do nó a cada 32 quadros) em `docs/plano-railway.md`.
+
+Ascon (ADR-013): integrado em 01/10 a 07/10 com a biblioteca do Felipe. Os
+cinco firmwares compilam (`provision`, `node_ascon`, `node`, `gateway_ascon`,
+`gateway`). `test_ascon_link` passou na placa B em 07/10 (14 de 14; a saída foi lida pelo
+monitor serial, porque o executor de teste do PlatformIO não a mostrou). Falta
+provisionar a placa B, criar `node_keys.h` e gravar os dois lados.
 
 ## Marcos
 
@@ -215,7 +267,7 @@ não existe; heartbeat do gateway e testes novos pendentes; nada commitado).
 | 4 | Sensores reais | `temp_c` e `lux` param de ser senoides | ⬜ |
 | 5 | Wi-Fi + HTTP + API | Backend recebe e persiste (RF3–RF6) | ✅ 2026-09-24: 95 quadros via Wi-Fi → API → SQLite, todos `live` |
 | 6 | Medição de energia | Tabela por estado + energia por TX e por cifra | 🟡 firmware pronto |
-| 7 | Segurança do enlace | Quadro v2 (AEAD) + anti-replay no nó e no gateway | ✅ AES-GCM no ar em 2026-09-24 (cadência 4999,99 ± 1,49 ms); Ascon pendente |
+| 7 | Segurança do enlace | Quadro v2 (AEAD) + anti-replay no nó e no gateway | ✅ AES-GCM no ar em 2026-09-24 (cadência 4999,99 ± 1,49 ms). 🟡 Ascon (AsconSecure, quadro v3) compila desde 2026-10-01; no ar pendente |
 
 O Marco 6 é independente dos demais e roda com **uma placa só**. Protocolo de
 bancada em `docs/metodologia-energia.md`, decisões em `docs/decisoes/010-*.md`.
@@ -243,6 +295,12 @@ Atualize o status aqui conforme avançarmos.
   coleta**: o log do gateway já basta (o `fcnt` distingue perda de RF de falha de
   TX sozinho). Nó em coleta deve rodar de powerbank.
 - **Nunca energizar sem a antena IPEX conectada** — degrada o PA do SX1262.
+- **Apagar a flash inteira do nó (`pio run -t erase`) apaga a chave do Ascon.**
+  Gravar firmware por cima NÃO apaga. Se apagar: `firmware/provision` de novo e
+  trocar o bloco em `gateway/src/node_keys.h`.
+- **Nó e gateway em caminhos diferentes (AES × Ascon):** o gateway descarta
+  tudo com `quadro versao N descartado`. Gravar os dois com o mesmo caminho.
+- **Nó piscando 2 vezes longas:** sem chave na NVS (não provisionado).
 
 ## Como quero trabalhar
 

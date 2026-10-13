@@ -27,7 +27,7 @@ O TCC tem três frentes, desenvolvidas em paralelo:
 | Frente | Escopo | Onde |
 |---|---|---|
 | **Infraestrutura** | Firmware, coleta, ETL, backend | este repositório |
-| **Criptografia** | Ascon-128a sobre o payload | separado |
+| **Criptografia** | Ascon-128a sobre o payload | repositório próprio; a biblioteca usada aqui está em `firmware/libs/AsconSecure` |
 | **Machine learning** | ARIMA / RNN / LSTM sobre as séries | separado |
 
 As decisões tomadas aqui precisam ser compatíveis com as outras duas. Os pontos
@@ -94,9 +94,14 @@ Requer [PlatformIO Core](https://platformio.org/). No Windows, se `pio` não for
 reconhecido, use `py -m platformio`.
 
 ```powershell
-# compilar
+# compilar (sem -e = caminho Ascon; -e node / -e gateway = AES-GCM, comparação)
 py -m platformio run -d firmware/node
 py -m platformio run -d firmware/gateway
+
+# Ascon, uma vez por nó: gera a chave na placa e imprime o bloco do gateway
+py -m platformio run -d firmware/provision -t upload --upload-port COM11
+py -m platformio device monitor -p COM11 -b 115200
+# copiar firmware/gateway/src/node_keys.h.example para node_keys.h e colar o bloco
 
 # gravar (atencao a porta e ao projeto)
 py -m platformio run -d firmware/gateway -t upload --upload-port COM6
@@ -115,6 +120,10 @@ py -m platformio test -d firmware/gateway --upload-port COM6
 Sessão de integração com o servidor e a frente de criptografia:
 [`docs/runbook-integracao.md`](docs/runbook-integracao.md).
 
+Com o servidor no ar (`backend/README.md`), o **dashboard** fica em
+`http://localhost:8000/` e a documentação interativa da API em
+`http://localhost:8000/docs`.
+
 Analisar uma coleta:
 
 ```powershell
@@ -129,20 +138,28 @@ firmware/
     src/board_config.h      pinagem e TCXO (propriedade da placa)
     src/protocol.h          freq/SF/BW/CR, sync word, node_payload_t
     src/radio_init.h        init do SX1262, identico nas duas pontas
-    src/aead.h              AEAD: AES-128-GCM (base) | Ascon-128a com -D HAVE_ASCON
+    src/aead.h              AEAD do caminho AES: AES-128-GCM
     src/frame.h             quadro v2 (26 B): cabecalho em claro autenticado, nonce derivado
     src/replay.h            janela anti-replay
     src/fcnt_store.h        fcnt persistido em NVS (sobrevive a reinicio, nunca reusa nonce)
   libs/gateway_core/      logica pura do gateway (sessoes, JSON, ISO-8601), testavel sem radio
-  node/                   TX periodico
+  libs/ASCON/             nucleo Ascon da frente de criptografia (copia sem modificacao)
+  libs/AsconSecure/       camada do Felipe: chave por no, contador e anti-replay na NVS (idem)
+  libs/ascon_link/        quadro v3 (26 B): nosso cabecalho autenticado + pacote AsconSecure
+  provision/              gera a chave do no na propria placa (uma vez) e imprime o bloco do gateway
+  node/                   TX periodico. Envs: node_ascon (padrao) e node (AES-GCM)
   gateway/                nucleo 1: RX + JSON na serial | nucleo 0: Wi-Fi, NTP, POST, backlog
+                          Envs: gateway_ascon (padrao) e gateway (AES-GCM)
   power_bench/            estados de consumo conhecidos, para medicao de energia
   tests/test_board/       bring-up (Unity) - a mesma suite nas duas placas
   tests/test_frame/       quadro v2 + AEAD + anti-replay (14 assercoes, sem radio)
   tests/test_gateway/     gateway_core (14 assercoes, sem radio/Wi-Fi)
   tests/test_fcnt_store/  persistencia do fcnt (4 assercoes, usa a NVS)
-backend/                  API de ingestao FastAPI + SQLite (testada; replay do baseline sem placa)
+  tests/test_ascon_link/  quadro v3 + AsconSecure numa placa so, sem radio (14 testes)
+backend/                  FastAPI + SQLite; dashboard em / e Swagger em /docs
 tools/analyze_log.py      ETL: metricas + export CSV
+tools/time_on_air.py      tempo no ar pela formula do datasheet (docs/tempo-no-ar.md)
+tools/medir_api.py        memoria e CPU da API, para custo de hospedagem (docs/plano-railway.md)
 analise/                  notebooks
 docs/decisoes/            ADRs - o porque de cada escolha
 data/                     datasets processados (versionados)
@@ -164,7 +181,7 @@ mensagem nenhuma.
 | 4 | Sensores reais | `temp_c` e `lux` deixam de ser senoides | ⬜ |
 | 5 | Wi-Fi + HTTP + API | Backend recebe e persiste | ✅ validado no ar |
 | 6 | Medição de energia | Tabela de consumo por estado, energia por TX e por operação de cifra | 🟡 firmware pronto |
-| 7 | Segurança do enlace | Quadro v2 autenticado + anti-replay no ar | ✅ AES-GCM no ar; Ascon pendente |
+| 7 | Segurança do enlace | Quadro autenticado + anti-replay no ar | ✅ AES-GCM no ar (quadro v2). ✅ Ascon (AsconSecure, quadro v3) no ar em 08/10 |
 
 O protocolo de bancada está em
 [`docs/metodologia-energia.md`](docs/metodologia-energia.md).

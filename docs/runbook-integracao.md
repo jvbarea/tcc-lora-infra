@@ -8,9 +8,8 @@ servidor sozinho → gateway sozinho → enlace → criptografia alternativa.
 
 ## 0. Na véspera (em casa)
 
-- [ ] **Commit e push.** O colega precisa clonar `tcc-lora-infra` para colocar a
-      biblioteca do Ascon em `firmware/libs/ASCON/`. Mande a ele o
-      `firmware/libs/ASCON/README.md` hoje — tem o layout e a API esperada.
+- [ ] **Commit e push.** A biblioteca do Felipe já está em `firmware/libs/ASCON`
+      e `firmware/libs/AsconSecure` (cópias sem modificação, ver `ORIGEM.md`).
 - [ ] **Rodar as suítes na placa A** (valida quadro v2, persistência do `fcnt` e
       a lógica do gateway no hardware real — nunca rodaram na placa ainda):
       ```powershell
@@ -27,7 +26,8 @@ servidor sozinho → gateway sozinho → enlace → criptografia alternativa.
       `-Profile Any` porque o Windows classifica o hotspot do celular como rede
       **Pública**; uma regra só para redes privadas não vale ali. Conferir:
       `Get-NetFirewallRule -DisplayName "lora-backend"` → `Enabled True`, `Profile Any`.
-- [ ] **Gravar os dois firmwares atuais** e conferir em casa:
+- [ ] **Gravar os dois firmwares do caminho AES** (`-e node` e `-e gateway`; sem
+      `-e` o PlatformIO grava o Ascon) e conferir em casa:
       - nó (B, COM11): serial mostra `quadro: v2, 26 bytes no ar, aead aes128gcm`
         e `fcnt: recomeca em ...`;
       - gateway (A, COM6): `aead: aes128gcm`, `radio OK`, `escutando`, e linhas
@@ -77,9 +77,11 @@ sem tocar em placa nenhuma — se falhar aqui, não adianta ligar o gateway.
 ## 3. Gateway sozinho (placa A, USB no notebook)
 
 ```powershell
-py -m platformio run -d firmware/gateway -t upload --upload-port COM6
+py -m platformio run -d firmware/gateway -e gateway -t upload --upload-port COM6
 py -m platformio device monitor -p COM6 -b 115200 -f log2file
 ```
+
+(`-e gateway` é o caminho AES, a referência desta etapa. O Ascon vem na seção 5.)
 
 **Passa se**, em até ~30 s: `wifi conectado ip=...`, `ntp sincronizado`, e o
 heartbeat com `wifi ok ntp ok`. (`-f log2file` já deixa a sessão inteira gravada.)
@@ -100,30 +102,66 @@ provocar.
 Deixe rodar **10 minutos** antes de mexer em qualquer coisa: é a coleta de
 referência do enlace autenticado com AES-GCM, para comparar com o Ascon depois.
 
-## 5. Ascon (com o colega)
+## 5. Ascon (biblioteca AsconSecure, ADR-013)
 
-1. Biblioteca em `firmware/libs/ASCON/src/ASCON.h` + fontes.
-2. **Só no gateway primeiro**, descomente `-D HAVE_ASCON` em
-   `firmware/gateway/platformio.ini` e rode a suíte do quadro:
+O caminho Ascon tem envs próprios e é o padrão: sem `-e`, o PlatformIO grava
+`node_ascon` e `gateway_ascon`. Nó e gateway precisam estar no mesmo caminho. A
+ordem abaixo é a dos exemplos da biblioteca: Provisionamento, Receptor, Emissor.
+
+1. **Teste numa placa só, sem rádio** (placa B). Primeira execução da biblioteca
+   no hardware:
    ```powershell
-   py -m platformio test -d firmware/gateway -f test_frame --upload-port COM6
+   py -m platformio test -d firmware/node -f test_ascon_link --upload-port COM11
    ```
-   **Passa se:** `backend AEAD: ascon128a` e 14/14. Se não compilar por nome ou
-   ordem de parâmetro diferente, o único lugar a adaptar é o bloco
-   `#if defined(HAVE_ASCON)` de `lora_contract/src/aead.h` — duas funções.
-3. Regrave o gateway com `HAVE_ASCON` e ligue o nó **ainda com AES**.
-   **Esperado:** `AUTENTICACAO falhou` em todo quadro. Isso é o teste de que a
-   tag é verificada — backends diferentes não se entendem. Registre.
-4. Descomente `-D HAVE_ASCON` no nó, regrave, religue.
-   **Passa se:** banners dos dois dizem `ascon128a`, linhas `{...}` voltam a
-   sair, `auth 0` no heartbeat, `/sessions` com sessão nova subindo.
-5. Mais **10 minutos** de coleta: é o par de comparação com o passo 4.
+   **Passa se:** 14 testes PASSED. Se a placa ainda não tem chave, o teste gera
+   uma; o passo 2 só a reimprime.
+   Se o executor ficar em `Testing...` sem mostrar nada (aconteceu em 07/10),
+   cancele com Ctrl+C e abra `py -m platformio device monitor -p COM11 -b 115200`:
+   o firmware de teste já está na placa e o resultado aparece em ~10 s,
+   terminando em `14 Tests 0 Failures 0 Ignored`.
+2. **Provisionar o nó** (placa B), uma vez:
+   ```powershell
+   py -m platformio run -d firmware/provision -t upload --upload-port COM11
+   py -m platformio device monitor -p COM11 -b 115200
+   ```
+   **Passa se:** a serial imprime o bloco entre as marcas `--- 8< ---`
+   (`#define NO_SENSOR 1`, `chaveNo`, `prefixoNo`). Abrir o monitor reinicia a
+   placa e reimprime a MESMA chave: é o esperado. A chave aparece na serial: só
+   em bancada, e não cole o bloco em chat nem em commit.
+3. **Colar o bloco no gateway.** Copie `firmware/gateway/src/node_keys.h.example`
+   para `node_keys.h`, apague a linha `#define NODE_KEYS_EXAMPLE 1` e troque o
+   bloco de exemplo pelo impresso. O arquivo fica fora do git.
+4. **Gravar o gateway** (placa A) e abrir o monitor:
+   ```powershell
+   py -m platformio run -d firmware/gateway -t upload --upload-port COM6
+   py -m platformio device monitor -p COM6 -b 115200 -f log2file
+   ```
+   **Passa se:** `aead: ascon128a (AsconSecure)`, `no 1 registrado`, e nenhuma
+   linha `AVISO: node_keys.h ausente`.
+5. **Gravar o nó** (placa B) e passá-lo para a bateria:
+   ```powershell
+   py -m platformio run -d firmware/node -t upload --upload-port COM11
+   ```
+   **Passa se:** linhas `{...}` a cada 5 s no gateway, `replay 0, auth 0` no
+   `# vivo`, uma linha `# asconSecure: decifra 4 B: ... ciclos` por quadro, e
+   `ascon128a` no painel Segurança do dashboard.
+6. Mais **10 minutos** de coleta: é o par de comparação com a coleta AES do
+   passo 4. Confira depois que não há intervalos de 4996 ou 5004 ms nos quadros
+   com `fcnt` múltiplo de 32 (era o atraso da gravação na flash).
+7. **Teste da tag** (opcional, 2 minutos): renomeie `node_keys.h`, regrave o
+   gateway (ele compila com as chaves de exemplo) e veja todo quadro sair como
+   `REJEITADO ... tag invalida`, com `auth` subindo no `# vivo`. Volte o arquivo
+   e regrave.
 
 ## 6. Ao final
 
 - Feche os monitores (`Ctrl+C`) antes de desplugar — descarrega o `.log`.
 - `py tools/analyze_log.py logs/<arquivo>.log --csv data/integracao-<data>.csv`
 - Compare `/sessions` com a saída do ETL: têm que bater (quadros e perdidos).
+- Se o gateway da coleta ainda não enviava as medidas de tempo (gravado antes
+  de 08/10), elas estão só no log. Com a coleta parada, leve-as para o banco:
+  `py tools/replay_csv.py data/<nome>.csv --session-prefix <boot, ex.: b89D9C53D>`.
+  O esperado é `inseridos 0` e `completados` igual ao número de quadros.
 - Guarde o `.csv` e o `lora.db` do backend.
 
 ## Sintoma → causa
@@ -134,7 +172,11 @@ referência do enlace autenticado com AES-GCM, para comparar com o Ascon depois.
 | `wifi ok ntp --` por mais de 1 min | hotspot sem internet | ligar dados móveis; a serial já está gravando |
 | `wifi ok ntp ok`, `falhas` sobe, `entregues` 0 | firewall, IP errado, ou isolamento | teste do `/health` pelo celular; `ipconfig` |
 | `quadro de 10 bytes descartado` | nó com firmware antigo (v1) | regravar o nó |
-| `AUTENTICACAO falhou` em todo quadro | backends AEAD ou chaves diferentes entre nó e gateway | ligar `HAVE_ASCON` nos dois, ou em nenhum |
-| `REPLAY rejeitado` em todo quadro | NVS do nó apagada enquanto o gateway lembrava o `fcnt` | reiniciar o gateway (janela em RAM); nunca apagar a NVS do nó em operação |
+| `quadro versao N descartado` | nó e gateway em caminhos diferentes (AES × Ascon) | gravar os dois no mesmo caminho: ambos sem `-e` (Ascon) ou `-e node` e `-e gateway` (AES) |
+| `REJEITADO ... tag invalida` em todo quadro (Ascon) | `node_keys.h` com o bloco errado, de exemplo, ou de antes de um novo provisionamento | regravar `firmware/provision` no nó (só reimprime) e colar o bloco de novo |
+| `AVISO: node_keys.h ausente` no boot do gateway | o arquivo não existe; o build usou o `.example` | seção 5, passo 3 |
+| nó pisca 2 vezes longas, nada no ar | nó sem chave: não provisionado, ou a flash foi apagada | seção 5, passo 2 |
+| `AUTENTICACAO falhou` em todo quadro (AES) | chaves diferentes entre nó e gateway | os dois compilam de `protocol.h`: regravar os dois |
+| `REPLAY rejeitado` em todo quadro (AES) | NVS do nó apagada enquanto o gateway lembrava o `fcnt` | reiniciar o gateway (janela em RAM); nunca apagar a NVS do nó em operação |
 | nó diz `tx OK`, gateway não mostra `{` | antena, ou parâmetros de rádio divergentes | conferir antena; os dois compilam de `protocol.h` |
 | linhas `{` saem, `/sessions` vazio | uplink parado (ver as três primeiras linhas) | o dado está na serial; `replay_csv.py` depois |
