@@ -1,56 +1,117 @@
-# Biblioteca Ascon-128a — onde colocar
+ASCON Suite
+===========
 
-Esta pasta e o ponto de entrada da biblioteca da frente de criptografia. O
-PlatformIO encontra qualquer biblioteca em `firmware/libs/` via `lib_extra_dirs`.
+This repository builds a number of useful cryptographic primitives
+around the ASCON permutation.
 
-## Layout esperado
+Este fork (TCC Poli-USP)
+------------------------
 
-```
-firmware/libs/ASCON/
-  library.json          (opcional; ajuda o PlatformIO a identificar a lib)
-  src/
-    ASCON.h             <- o header que o firmware inclui: #include <ASCON.h>
-    *.c / *.cpp         <- implementacao
-```
+Fork da `ascon-suite` usado no trabalho de conclusão sobre segurança de
+enlaces LoRa com Ascon-128a em ESP32. Além da biblioteca original, contém:
 
-Se a biblioteca vier em outro layout, basta que `ASCON.h` fique em `src/`.
+* [`kat-validation/`](kat-validation/) — vetores oficiais (KAT) do Ascon-128a na placa
+* [`aead-validation/`](aead-validation/) — rejeição de adulteração do AEAD, 4.907 casos, duas placas
+* [`benchmark-validation/`](benchmark-validation/) — memória, tempo, tempo constante e comparativo com AES-128-GCM
+* [`ascon-lora/`](ascon-lora/) — biblioteca `AsconSecure`, a camada de segurança para o enlace LoRa
 
-## API que o firmware assume (ver `lora_contract/src/aead.h`)
+Cada pasta tem seu README. O restante deste arquivo é o README original.
 
-```c
-#define ASCON128_KEY_SIZE    16
-#define ASCON128_NONCE_SIZE  16
-#define ASCON128_TAG_SIZE    16
+API's are provided for the following areas:
 
-// devolve 0 em sucesso; c = ciphertext || tag ; *clen = mlen + 16
-int ascon128a_aead_encrypt(uint8_t *c, size_t *clen,
-                           const uint8_t *m, size_t mlen,
-                           const uint8_t *ad, size_t adlen,
-                           const uint8_t *npub, const uint8_t *k);
+* Authenticated Encryption with Associated Data (AEAD)
+* Hashing
+* Pseudorandom Function (PRF)
+* Message Authentication Code (MAC)
+* HMAC-based Key Derivation Function (HKDF)
+* Hashed Message Authentication Code (HMAC)
+* ISAP AEAD Mode with Side Channel Protections
+* Keyed Message Authentication Code (KMAC)
+* Password-Based Key Derivation Function (PBKDF2)
+* Pseudorandom Number Generation (PRNG)
+* Synthetic Initialization Vector (SIV)
+* Extensible Output Functions (XOF)
+* Direct Access to the ASCON Permutation
 
-// devolve 0 em sucesso, != 0 se a tag NAO conferir; *mlen = clen - 16
-int ascon128a_aead_decrypt(uint8_t *m, size_t *mlen,
-                           const uint8_t *c, size_t clen,
-                           const uint8_t *ad, size_t adlen,
-                           const uint8_t *npub, const uint8_t *k);
-```
+See the [HTML documentation](https://rweather.github.io/ascon-suite/index.html)
+for more information on the suite.
 
-Se os nomes ou a ordem dos parametros forem diferentes, o unico lugar a
-adaptar e o bloco `#if defined(HAVE_ASCON)` de `aead.h` — duas funcoes.
+Update (November 2024)
+----------------------
 
-## Ligar
+NIST has released the [Initial Public Draft](https://csrc.nist.gov/pubs/sp/800/232/ipd)
+of NIST SP 800-232, which defines the proposed standard version of ASCON.
+There are some differences with the final round ASCON version from the
+lightweight cryptography competition:
 
-Em `firmware/node/platformio.ini`, `firmware/gateway/platformio.ini` e
-`firmware/power_bench/platformio.ini`, descomente a linha `-D HAVE_ASCON` nos
-`build_flags`. **Nos dois lados do enlace ao mesmo tempo**: no e gateway com
-backends diferentes nao se entendem (a tag nunca confere).
+* The suite of core algorithms has been reduced to four: ASCON-AEAD128,
+ASCON-Hash256, Ascon-XOF128, and ASCON-CXOF128.
+* Little-endian representation of words instead of the original big-endian.
+* Changed round constants and initialization vectors.
+* Extension of the ASCON permutation to 16 rounds for future use.
+* A new customizable XOF function, ASCON-CXOF128.
 
-## Validar, nesta ordem
+This repository currently implements the final round version of ASCON,
+not the proposed NIST standard.  I am studying the proposed standard
+and am working to modify this library to implement the standard version.
 
-1. `py -m platformio test -d firmware/gateway -f test_frame --upload-port COM6`
-   com `HAVE_ASCON` ligado: as 14 assercoes do quadro v2 passam a exercitar o
-   Ascon. Se `test_tampered_header_fails_auth` passar, os associated data estao
-   sendo autenticados corretamente.
-2. `power_bench` com `HAVE_ASCON`: o estado 6 (6 pulsos) deixa de ser pulado.
-3. No + gateway com `HAVE_ASCON`: o heartbeat do gateway mostra `aead: ascon128a`
-   e as linhas JSON continuam saindo.
+The original final round version of ASCON Suite has been check-pointed
+in the `final-round` branch.  Work on the proposed standard is in the
+`proposed-standard` branch, which will be merged into `master`
+once it matures.
+
+Building
+--------
+
+ASCON Suite uses [cmake](https://cmake.org/) to build, so you will need to
+have that installed.  Here is the simplest method to compile, test, and
+install the library:
+
+    mkdir build
+    cd build
+    cmake ..
+    make
+    make test
+    sudo make install
+
+To build with a cross-compiler, set the "CC" and "CMAKE\_C\_FLAGS"
+variables when invoking cmake:
+
+    mkdir build
+    cd build
+    CC="avr-gcc" cmake -DMINIMAL=ON -DCMAKE_C_FLAGS="-mmcu=atmega2560" ..
+    make
+
+Note carefully the placement of environment variables before the "cmake"
+command name, and the cmake variables specified with "-D" after.
+
+The MINIMAL option suppresses the compilation of shared libraries, examples,
+and test programs, which may not compile for embedded microcontrollers due to
+missing libc functions or other platform constraints.  Only the static library
+libascon\_static.a is built in the minimal configuration.
+
+If you are having problems compiling the assembly code backends, then
+I will need some extra information to help diagnose the problem.
+Navigate to the "test/compiler" directory and follow the instructions
+in the README.md file there.
+
+Arduino
+-------
+
+This repository can be used as a library with the Arduino IDE by copying the
+entire contents to "libraries/ascon-suite" in your sketchbook directory.
+
+History
+-------
+
+The functionality in this library was originally prototyped in the
+[LWC Finalists](https://github.com/rweather/lwc-finalists) repository.
+This repository extracts and expands the ASCON-specific parts of the
+original repository.
+
+Contact
+-------
+
+For more information on this code, to report bugs, or to suggest
+improvements, please contact the author Rhys Weatherley via
+[email](mailto:rhys.weatherley@gmail.com).

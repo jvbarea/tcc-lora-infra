@@ -244,6 +244,10 @@ backend/*.db
 backend/*.db-wal
 backend/*.db-shm
 *.db
+*.db-wal
+*.db-shm
 
 # Credenciais de Wi-Fi e endereco/token do backend do gateway
 firmware/gateway/src/net/wifi_secrets.h
+# Chaves dos nós no caminho Ascon (bloco do firmware/provision). Repositório público.
+firmware/gateway/src/node_keys.h

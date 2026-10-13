@@ -20,3 +20,11 @@ typedef struct {
     uint16_t lux;
     uint16_t session_n;         // sessao deste dev_id; incrementa quando o fcnt regride
 } rx_record_t;
+
+// Medidas de tempo de um quadro no gateway. Viajam AO LADO do registro, e nao
+// dentro dele: so o caminho que mede as preenche (hoje, o Ascon), e quem nao
+// mede nao precisa saber que existem. 0 = nao medido, e o campo nao e emitido.
+typedef struct {
+    uint32_t aead_cycles;  // ciclos de CPU da operacao AEAD de decifragem (so a primitiva)
+    uint32_t sec_call_us;  // us da validacao inteira: tag, replay e gravacao do contador
+} rx_timing_t;

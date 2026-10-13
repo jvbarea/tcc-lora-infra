@@ -1,0 +1,8 @@
+{
+  "name": "ascon_link",
+  "version": "0.1.0",
+  "description": "Quadro v3 do enlace: cabecalho proprio (versao, dev_id) autenticado como dado associado + pacote da AsconSecure (contador, dados cifrados, tag). Mesmo tamanho do quadro v2 com AES: 26 B.",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": { "lora_contract": "*", "AsconSecure": "*" }
+}

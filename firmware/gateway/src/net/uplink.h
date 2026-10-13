@@ -29,4 +29,12 @@ typedef struct {
 
 void           uplink_begin(const char *gateway_id);   // cria fila e tarefa
 bool           uplink_enqueue(const rx_record_t &r);   // do loop; nunca bloqueia
+// Igual, mas leva as medidas de tempo do quadro, que vao junto no POST.
+bool           uplink_enqueue_timed(const rx_record_t &r, const rx_timing_t &t);
 uplink_stats_t uplink_stats(void);
+
+// Contadores do lado do radio (nucleo 1), chamados no tick do heartbeat. A
+// tarefa de uplink os envia em POST /heartbeat na proxima volta — e o que
+// alimenta os paineis de seguranca e de uplink do dashboard. Nunca bloqueia.
+void uplink_note_link(uint32_t rx, uint32_t rejected_replay,
+                      uint32_t rejected_auth, uint32_t rejected_crc);

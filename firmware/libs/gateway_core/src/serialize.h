@@ -59,6 +59,45 @@ inline int serialize_http_object(const rx_record_t &r, const char *gateway_id,
     return w + w2;
 }
 
+// Objeto HTTP com as medidas de tempo: superconjunto do serialize_http_object.
+// Os campos novos vem DEPOIS de todos os outros, e nenhum existente muda.
+//   delivery_ms          idade do registro quando o POST foi montado, pelo
+//                        relogio monotonico do gateway (fila + backlog). Sempre.
+//   aead_cycles, aead_us so quando t->aead_cycles != 0; aead_us = ciclos / cpu_mhz.
+//   sec_call_us          so quando t->sec_call_us != 0.
+// t pode ser NULL (caminho que nao mede).
+inline int serialize_http_object_timed(const rx_record_t &r, const char *gateway_id,
+                                       const char *session_id, const char *source,
+                                       const char *rx_ts_utc, uint32_t delivery_ms,
+                                       const rx_timing_t *t, uint32_t cpu_mhz,
+                                       char *out, size_t n) {
+    int w = serialize_http_object(r, gateway_id, session_id, source, rx_ts_utc, out, n);
+    if (w < 0) return -1;
+    w -= 1;  // sobrescreve o '}' final e continua o mesmo objeto
+
+    int w2 = snprintf(out + w, n - w, ",\"delivery_ms\":%lu", (unsigned long)delivery_ms);
+    if (w2 < 0 || (size_t)(w + w2) >= n) return -1;
+    w += w2;
+
+    if (t != NULL && t->aead_cycles != 0 && cpu_mhz != 0) {
+        w2 = snprintf(out + w, n - w, ",\"aead_cycles\":%lu,\"aead_us\":%.1f",
+                      (unsigned long)t->aead_cycles,
+                      (float)t->aead_cycles / (float)cpu_mhz);
+        if (w2 < 0 || (size_t)(w + w2) >= n) return -1;
+        w += w2;
+    }
+    if (t != NULL && t->sec_call_us != 0) {
+        w2 = snprintf(out + w, n - w, ",\"sec_call_us\":%lu", (unsigned long)t->sec_call_us);
+        if (w2 < 0 || (size_t)(w + w2) >= n) return -1;
+        w += w2;
+    }
+
+    if ((size_t)(w + 1) >= n) return -1;
+    out[w++] = '}';
+    out[w] = '\0';
+    return w;
+}
+
 // session_id: token de boot do gateway + numero da sessao do dev. O token
 // (esp_random no boot) garante unicidade entre reinicios do GATEWAY sem
 // depender de NTP nem de NVS. Cabe nos 64 chars que o backend aceita.

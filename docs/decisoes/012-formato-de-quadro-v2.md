@@ -113,3 +113,13 @@ network server; aqui, NVS no gateway com a técnica de `fcnt_store.h` é trabalh
 futuro.
 
 **Ainda não validado no ar.** Compila nos dois lados; as placas têm v1 gravado.
+
+---
+
+## Adendo 2026-10-01: Ascon pelo ADR-013
+
+O backend Ascon previsto aqui (bloco `HAVE_ASCON` de `aead.h`, só a primitiva
+dentro do quadro v2) não foi usado. O Ascon entrou pela biblioteca `AsconSecure`
+da frente de criptografia, em envs próprios e com o quadro v3, de mesmo tamanho:
+ver [ADR-013](013-camada-ascon-asconsecure.md). O quadro v2 com AES-GCM continua
+como está, como linha de base de comparação.

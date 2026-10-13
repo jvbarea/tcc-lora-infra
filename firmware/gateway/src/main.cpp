@@ -58,6 +58,7 @@ static replay_state_t replay[256];   // uma janela por dev_id
 static uint32_t       rx_count = 0;
 static uint32_t       rejected_replay = 0;
 static uint32_t       rejected_auth = 0;
+static uint32_t       rejected_crc = 0;
 static uint32_t       next_heartbeat_ms = 0;
 static char           gateway_id[16];
 
@@ -88,6 +89,7 @@ static void handle_packet() {
     if (state == RADIOLIB_ERR_CRC_MISMATCH) {
         // O CRC do LoRa reprovou: ruído, não adversário. Não vira linha de
         // dado, mas o evento é informação de qualidade de enlace.
+        rejected_crc++;
         serial_log_diag("crc invalido, rssi=%.1f snr=%.2f", rssi, snr);
         return;
     }
@@ -246,11 +248,14 @@ void loop() {
     // diferentes. Expõe também segurança e uplink.
     if ((int32_t)(millis() - next_heartbeat_ms) >= 0) {
         next_heartbeat_ms += HEARTBEAT_MS;
+        // Os mesmos contadores vão para a API (POST /heartbeat, no núcleo 0).
+        uplink_note_link(rx_count, rejected_replay, rejected_auth, rejected_crc);
         const uplink_stats_t u = uplink_stats();
-        serial_log_diag("vivo, uptime %lu s, rx %lu, replay %lu, auth %lu | uplink: fila %lu "
+        serial_log_diag("vivo, uptime %lu s, rx %lu, replay %lu, auth %lu, crc %lu | uplink: fila %lu "
                         "entregues %lu backlog %lu falhas %lu descartados %lu/%lu | wifi %s ntp %s",
                         (unsigned long)(millis() / 1000), (unsigned long)rx_count,
                         (unsigned long)rejected_replay, (unsigned long)rejected_auth,
+                        (unsigned long)rejected_crc,
                         (unsigned long)u.enqueued, (unsigned long)u.delivered,
                         (unsigned long)u.backlog, (unsigned long)u.post_failures,
                         (unsigned long)u.dropped_queue, (unsigned long)u.dropped_backlog,

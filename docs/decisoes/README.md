@@ -23,3 +23,4 @@ analisada.
 | [010](010-metodologia-de-medicao-de-energia.md) | Metodologia de medição de energia | aceito |
 | [011](011-lorawan-1-0-4-como-referencia.md) | LoRaWAN 1.0.4 como modelo de referência | aceito |
 | [012](012-formato-de-quadro-v2.md) | Quadro v2: cabeçalho em claro autenticado, nonce derivado | aceito |
+| [013](013-camada-ascon-asconsecure.md) | Camada Ascon com a AsconSecure (quadro v3); AES-GCM mantido para comparação | aceito |

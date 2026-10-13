@@ -11,6 +11,13 @@
 #include "freertos/task.h"
 
 #include "protocol.h"
+// Nome da camada de cifra reportado no heartbeat. Vem do env (platformio.ini:
+// LINK_AEAD): o uplink nao conhece a criptografia e serve aos dois caminhos.
+#ifndef LINK_AEAD
+#error "defina -D LINK_AEAD=<nome> no env do platformio.ini"
+#endif
+#define LINK_STR2(x) #x
+#define LINK_STR(x)  LINK_STR2(x)
 #include "serialize.h"
 #include "timefmt.h"
 #include "../log/serial_log.h"
@@ -45,8 +52,16 @@ static constexpr time_t   NTP_SANE_EPOCH    = 1600000000;
 // Estado
 // ---------------------------------------------------------------------------
 
+// O que atravessa a fila entre os nucleos: o registro e, ao lado, as medidas
+// de tempo (zeradas quando o caminho nao mede).
 typedef struct {
     rx_record_t rec;
+    rx_timing_t timing;
+} queue_item_t;
+
+typedef struct {
+    rx_record_t rec;
+    rx_timing_t timing;
     uint32_t    received_ms;  // millis() quando o loop entregou (== rec.rx_ts_ms)
 } backlog_entry_t;
 
@@ -58,6 +73,14 @@ static char            s_gateway_id[16];
 static uint32_t        s_boot_token = 0;
 static bool            s_ntp_started = false;
 static volatile uplink_stats_t s_stats = {};
+
+// Heartbeat HTTP. Os contadores sao escritos pelo loop (nucleo 1) e lidos pela
+// tarefa (nucleo 0): palavras de 32 bits alinhadas, diagnostico — coerencia
+// aproximada basta, como em s_stats.
+static volatile uint32_t s_link_rx = 0, s_link_replay = 0, s_link_auth = 0, s_link_crc = 0;
+static volatile bool     s_hb_pending = false;
+static char              s_hb_url[160];
+static bool              s_hb_enabled = false;
 
 // ---------------------------------------------------------------------------
 // Wi-Fi e NTP
@@ -175,7 +198,7 @@ static int64_t now_epoch_ms(void) {
 // Backlog (anel) — exclusivo da tarefa de uplink
 // ---------------------------------------------------------------------------
 
-static void backlog_push(const rx_record_t &r) {
+static void backlog_push(const queue_item_t &q) {
     if (s_count == BACKLOG_CAPACITY) {
         // Descarta o mais antigo do caminho HTTP. Ele ja esta na serial.
         s_head = (s_head + 1) % BACKLOG_CAPACITY;
@@ -183,15 +206,16 @@ static void backlog_push(const rx_record_t &r) {
         s_stats.dropped_backlog++;
     }
     const size_t idx = (s_head + s_count) % BACKLOG_CAPACITY;
-    s_backlog[idx].rec = r;
-    s_backlog[idx].received_ms = r.rx_ts_ms;
+    s_backlog[idx].rec = q.rec;
+    s_backlog[idx].timing = q.timing;
+    s_backlog[idx].received_ms = q.rec.rx_ts_ms;
     s_count++;
 }
 
 static void drain_queue_into_backlog(void) {
-    rx_record_t r;
-    while (xQueueReceive(s_queue, &r, 0) == pdTRUE) {
-        backlog_push(r);
+    queue_item_t q;
+    while (xQueueReceive(s_queue, &q, 0) == pdTRUE) {
+        backlog_push(q);
     }
 }
 
@@ -214,9 +238,13 @@ static size_t build_batch(size_t &body_len) {
         if (format_session_id(s_boot_token, e.rec.session_n, session, sizeof(session)) < 0) break;
 
         if (n > 0) s_body[w++] = ',';
-        const int obj = serialize_http_object(e.rec, s_gateway_id, session,
-                                              source_for_age(age_ms, BACKFILL_AFTER_MS),
-                                              utc, s_body + w, BODY_CAPACITY - w - 2);
+        // age_ms vai junto como delivery_ms: quanto o registro esperou no
+        // gateway ate este POST, pelo relogio monotonico (sem depender de NTP).
+        const int obj = serialize_http_object_timed(e.rec, s_gateway_id, session,
+                                                    source_for_age(age_ms, BACKFILL_AFTER_MS),
+                                                    utc, age_ms, &e.timing,
+                                                    getCpuFrequencyMhz(),
+                                                    s_body + w, BODY_CAPACITY - w - 2);
         if (obj < 0) { if (n > 0) w--; break; }  // nao coube: fecha o lote aqui
         w += (size_t)obj;
         n++;
@@ -255,6 +283,39 @@ static bool post_batch(void) {
     return true;
 }
 
+// Um POST por heartbeat, sem retry: se falhar, o proximo sai em 30 s com
+// contadores mais novos. Nao compete com o backlog de quadros pelo backoff.
+static void post_heartbeat(void) {
+    s_hb_pending = false;
+    if (!s_hb_enabled) return;
+
+    char body[512];
+    const int n = snprintf(body, sizeof(body),
+        "{\"gateway_id\":\"%s\",\"uptime_s\":%lu,\"rx\":%lu,\"rejected_replay\":%lu,"
+        "\"rejected_auth\":%lu,\"rejected_crc\":%lu,\"queued\":%lu,\"delivered\":%lu,"
+        "\"backlog\":%lu,\"post_failures\":%lu,\"dropped_queue\":%lu,\"dropped_backlog\":%lu,"
+        "\"wifi_up\":%s,\"ntp_synced\":%s,\"wifi_rssi\":%d,\"aead\":\"%s\"}",
+        s_gateway_id, (unsigned long)(millis() / 1000),
+        (unsigned long)s_link_rx, (unsigned long)s_link_replay,
+        (unsigned long)s_link_auth, (unsigned long)s_link_crc,
+        (unsigned long)s_stats.enqueued, (unsigned long)s_stats.delivered,
+        (unsigned long)s_count, (unsigned long)s_stats.post_failures,
+        (unsigned long)s_stats.dropped_queue, (unsigned long)s_stats.dropped_backlog,
+        s_stats.wifi_up ? "true" : "false", s_stats.ntp_synced ? "true" : "false",
+        (int)WiFi.RSSI(), LINK_STR(LINK_AEAD));
+    if (n <= 0 || (size_t)n >= sizeof(body)) return;
+
+    WiFiClient client;
+    HTTPClient http;
+    http.setTimeout(HTTP_TIMEOUT_MS);
+    if (!http.begin(client, s_hb_url)) return;
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-Api-Token", BACKEND_TOKEN);
+    const int code = http.POST((uint8_t *)body, (size_t)n);
+    http.end();
+    if (code != 200) serial_log_diag("heartbeat http=%d", code);
+}
+
 // ---------------------------------------------------------------------------
 // Tarefa
 // ---------------------------------------------------------------------------
@@ -273,6 +334,9 @@ static void uplink_task(void *) {
         if (ntp && !s_stats.ntp_synced) serial_log_diag("ntp sincronizado");
         s_stats.ntp_synced = ntp;
         s_stats.backlog = (uint32_t)s_count;
+
+        // Heartbeat nao depende de NTP: o servidor carimba a chegada.
+        if (wifi && s_hb_pending) post_heartbeat();
 
         if (s_count == 0 || !wifi || !ntp) {
             vTaskDelay(pdMS_TO_TICKS(IDLE_POLL_MS));
@@ -297,7 +361,20 @@ void uplink_begin(const char *gateway_id) {
     strncpy(s_gateway_id, gateway_id, sizeof(s_gateway_id) - 1);
     s_gateway_id[sizeof(s_gateway_id) - 1] = '\0';
     s_boot_token = esp_random();
-    s_queue = xQueueCreate(QUEUE_LEN, sizeof(rx_record_t));
+    s_queue = xQueueCreate(QUEUE_LEN, sizeof(queue_item_t));
+
+    // URL do heartbeat derivada da de quadros: ".../frames" -> ".../heartbeat".
+    // Um so endereco para configurar em wifi_secrets.h.
+    const char *url = BACKEND_URL;
+    const size_t len = strlen(url), suf = strlen("/frames");
+    if (len > suf && strcmp(url + len - suf, "/frames") == 0 &&
+        len - suf + strlen("/heartbeat") < sizeof(s_hb_url)) {
+        memcpy(s_hb_url, url, len - suf);
+        strcpy(s_hb_url + (len - suf), "/heartbeat");
+        s_hb_enabled = true;
+    } else {
+        serial_log_diag("BACKEND_URL nao termina em /frames: heartbeat HTTP desligado");
+    }
 
     // Nucleo 0: o mesmo do Wi-Fi/lwIP. O loop() do Arduino fica no nucleo 1.
     xTaskCreatePinnedToCore(uplink_task, "uplink", 8192, NULL, 1, NULL, 0);
@@ -305,16 +382,38 @@ void uplink_begin(const char *gateway_id) {
                     s_gateway_id, (unsigned long)s_boot_token, BACKEND_URL);
 }
 
-bool uplink_enqueue(const rx_record_t &r) {
+static bool enqueue_item(const queue_item_t &q) {
     if (s_queue == NULL) return false;
     // Espera zero: se a fila estiver cheia, o registro e descartado do caminho
     // HTTP e contado. O loop nunca bloqueia por causa da rede.
-    if (xQueueSend(s_queue, &r, 0) != pdTRUE) {
+    if (xQueueSend(s_queue, &q, 0) != pdTRUE) {
         s_stats.dropped_queue++;
         return false;
     }
     s_stats.enqueued++;
     return true;
+}
+
+bool uplink_enqueue(const rx_record_t &r) {
+    queue_item_t q = {};  // sem medidas de tempo
+    q.rec = r;
+    return enqueue_item(q);
+}
+
+bool uplink_enqueue_timed(const rx_record_t &r, const rx_timing_t &t) {
+    queue_item_t q;
+    q.rec = r;
+    q.timing = t;
+    return enqueue_item(q);
+}
+
+void uplink_note_link(uint32_t rx, uint32_t rejected_replay,
+                      uint32_t rejected_auth, uint32_t rejected_crc) {
+    s_link_rx = rx;
+    s_link_replay = rejected_replay;
+    s_link_auth = rejected_auth;
+    s_link_crc = rejected_crc;
+    s_hb_pending = true;
 }
 
 uplink_stats_t uplink_stats(void) {

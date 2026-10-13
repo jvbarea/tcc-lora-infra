@@ -84,6 +84,52 @@ void test_http_object_is_superset_of_serial_line(void) {
     TEST_ASSERT_EQUAL_CHAR('}', obj[w - 1]);
 }
 
+// Objeto com as medidas de tempo: os campos novos vem DEPOIS de todos os
+// existentes, e os opcionais so aparecem quando ha medida.
+void test_http_object_timed_appends_delivery_and_omits_unmeasured(void) {
+    char base[512], obj[512];
+    const int wb = serialize_http_object(sample(), "B446D609AF70", "b0000BEEF-s1", "live",
+                                         "2026-08-23T20:03:43.214+00:00", base, sizeof(base));
+    const int w = serialize_http_object_timed(sample(), "B446D609AF70", "b0000BEEF-s1", "live",
+                                              "2026-08-23T20:03:43.214+00:00", 37, NULL, 240,
+                                              obj, sizeof(obj));
+    TEST_ASSERT_GREATER_THAN_INT(0, w);
+    // Tudo o que ja existia, byte a byte, ate o '}' final.
+    TEST_ASSERT_EQUAL_MEMORY(base, obj, (size_t)wb - 1);
+    TEST_ASSERT_EQUAL_STRING(",\"delivery_ms\":37}", obj + wb - 1);
+    TEST_ASSERT_NULL(strstr(obj, "aead_cycles"));
+    TEST_ASSERT_NULL(strstr(obj, "sec_call_us"));
+
+    // Medidas zeradas equivalem a nao medido.
+    const rx_timing_t zero = {0, 0};
+    char obj2[512];
+    serialize_http_object_timed(sample(), "B446D609AF70", "b0000BEEF-s1", "live",
+                                "2026-08-23T20:03:43.214+00:00", 37, &zero, 240,
+                                obj2, sizeof(obj2));
+    TEST_ASSERT_EQUAL_STRING(obj, obj2);
+}
+
+void test_http_object_timed_carries_measurements(void) {
+    char base[512], obj[512];
+    const int wb = serialize_http_object(sample(), "B446D609AF70", "b0000BEEF-s1", "live",
+                                         "2026-08-23T20:03:43.214+00:00", base, sizeof(base));
+    const rx_timing_t t = {53280, 4080};  // 53280 ciclos a 240 MHz = 222,0 us
+    const int w = serialize_http_object_timed(sample(), "B446D609AF70", "b0000BEEF-s1", "live",
+                                              "2026-08-23T20:03:43.214+00:00", 12, &t, 240,
+                                              obj, sizeof(obj));
+    TEST_ASSERT_GREATER_THAN_INT(0, w);
+    TEST_ASSERT_EQUAL_STRING(
+        ",\"delivery_ms\":12,\"aead_cycles\":53280,\"aead_us\":222.0,\"sec_call_us\":4080}",
+        obj + wb - 1);
+    TEST_ASSERT_EQUAL_INT((int)strlen(obj), w);
+
+    // Buffer curto: -1, nunca um objeto cortado.
+    char tiny[300];
+    TEST_ASSERT_EQUAL_INT(-1, serialize_http_object_timed(sample(), "B446D609AF70", "b0000BEEF-s1",
+                                                          "live", "2026-08-23T20:03:43.214+00:00",
+                                                          12, &t, 240, tiny, (size_t)wb + 20));
+}
+
 void test_serialize_reports_overflow(void) {
     char tiny[40];
     TEST_ASSERT_EQUAL_INT(-1, serialize_serial_line(sample(), tiny, sizeof(tiny)));
@@ -195,6 +241,8 @@ void setup() {
     RUN_TEST(test_serial_line_renders_null_inter_arrival);
     RUN_TEST(test_serial_line_has_exactly_the_12_contract_keys);
     RUN_TEST(test_http_object_is_superset_of_serial_line);
+    RUN_TEST(test_http_object_timed_appends_delivery_and_omits_unmeasured);
+    RUN_TEST(test_http_object_timed_carries_measurements);
     RUN_TEST(test_serialize_reports_overflow);
     RUN_TEST(test_session_id_format);
 

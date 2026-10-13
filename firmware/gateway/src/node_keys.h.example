@@ -1,0 +1,25 @@
+// Modelo de node_keys.h: as chaves dos nós no caminho Ascon (env gateway_ascon).
+//
+// NÃO edite este arquivo. Copie para node_keys.h (fora do git, o repositório é
+// público) e substitua o bloco abaixo pelo que o firmware/provision imprimiu na
+// serial do nó, entre as marcas "--- 8< ---".
+//
+// NO_SENSOR precisa ser o NODE_DEV_ID de lora_contract/src/protocol.h (hoje 1):
+// é o dev_id que o nó põe no cabeçalho do quadro. O build confere.
+//
+// Os valores abaixo são os do exemplo Receptor da biblioteca e NÃO funcionam
+// com nenhuma placa real.
+
+#define NODE_KEYS_EXAMPLE 1
+
+#define NO_SENSOR 1
+
+static const uint8_t chaveNo[ASCON_SECURE_KEY_BYTES] = {
+  0x3f, 0x8a, 0x1c, 0x09, 0xb4, 0xe7, 0x2d, 0x56,
+  0x01, 0xfa, 0x88, 0x37, 0xcc, 0x90, 0xe1, 0xb2
+};
+
+static const uint8_t prefixoNo[ASCON_SECURE_PREFIX_BYTES] = {
+  0x7d, 0x12, 0xee, 0x44, 0x09, 0xab, 0x63, 0xc0,
+  0xf5, 0x8b, 0x1a, 0x22
+};
