@@ -8,22 +8,35 @@ precisam ser compatíveis com elas.
 
 ## Hardware
 
-2x **Heltec WiFi LoRa 32 V3** (ESP32-S3FN8 + SX1262, variante HF 863–928 MHz).
-Uma roda o firmware `node`, a outra o `gateway`. Não há placas reserva.
+4x **Heltec WiFi LoRa 32 V3** (ESP32-S3FN8 + SX1262, variante HF 863–928 MHz):
+duas antigas (A e B) e duas novas (N1 e N2), que chegaram em 16/11/2026. Desde
+16/11 o enlace roda nas novas: N1 é o `gateway`, N2 é o `node`.
 
-As duas são fisicamente idênticas. O MAC de fábrica é o único jeito confiável de
-distinguir uma da outra — o firmware imprime ele no boot.
+As quatro são fisicamente idênticas. O MAC de fábrica é o único jeito confiável
+de distinguir uma da outra: o firmware imprime ele no boot e o `read_mac` do
+esptool lê sem gravar nada.
 
-| Placa | efuse MAC | Papel | Etiqueta |
-|---|---|---|---|
-| A | `B446D609AF70` | **`gateway`** | ✅ Marcos 1 e 2 — COM6, `SER=0001` |
-| B | `4815D409AF70` | **`node`** | ✅ Marcos 1 e 2 — COM11, `SER=` vazio |
+| Placa | efuse MAC | `SER` | Papel | Estado |
+|---|---|---|---|---|
+| N1 | `8C32698FEE68` | `0001` | **`gateway`** (desde 16/11) | ✅ viva. Bring-up 17/17 em 16/11; `gateway_ascon` no ar, Wi-Fi e NTP ok |
+| N2 | `1C1EC48FEE68` | vazio | **`node`**, `dev_id` 1 (desde 16/11) | ✅ viva. Bring-up 17/17 e `test_ascon_link` 14/14 em 16/11; provisionada em 16/11 |
+| A | `B446D609AF70` | `0001` | sem papel (foi `gateway` até 22/10) | ❓ não verificada depois do incidente de bancada de 22/10 |
+| B | `4815D409AF70` | vazio | sem papel (foi `node` até 22/10) | ❓ não verificada depois do incidente de 22/10. Tem chave Ascon própria na NVS |
 
-Os números de COM trocam ao replugar; o campo `SER` do CP2102 não. Em caso de
-dúvida sobre qual porta é qual placa, `pio device list` resolve sem gravar nada.
+**O campo `SER` do CP2102 não identifica a placa.** N1 tem `SER=0001` como a A,
+e N2 tem `SER=` vazio como a B; a N1 cai inclusive na mesma COM6 da A. Os
+números de COM também trocam ao replugar. Só o MAC decide:
+`py -m platformio pkg exec -p tool-esptoolpy -- esptool.py --port COMx read_mac`.
 
-O esptool mostra o mesmo MAC em ordem de bytes invertida (`70:af:09:d6:46:b4`) —
-não são placas diferentes.
+O esptool mostra o MAC em ordem de bytes invertida em relação ao firmware:
+`68:ee:8f:69:32:8c` é a N1, `68:ee:8f:c4:1e:1c` é a N2, `70:af:09:d6:46:b4` é a
+A e `70:af:09:d4:15:48` é a B. Não são placas diferentes.
+
+A chave Ascon em `gateway/src/node_keys.h` é a da N2 desde 16/11/2026. O bloco
+anterior (placa B) está em backup fora do repositório, em
+`%USERPROFILE%\node_keys.B-antiga.h`; se a B voltar a ser o nó, é esse bloco
+que volta para o `node_keys.h`. Pendente: diagnosticar A e B (passo 1 de
+`docs/t01-placas-novas.md`).
 
 Pinagem (do manual do fabricante — está em `firmware/libs/lora_contract/src/board_config.h`, use de lá,
 não redescubra):
@@ -191,19 +204,20 @@ py -m platformio run -d firmware/gateway            # sem -e = Ascon (gateway_as
 py -m platformio run -d firmware/node    -e node    # AES-GCM, comparação
 py -m platformio run -d firmware/gateway -e gateway # AES-GCM, comparação
 
-# Ascon, uma vez por nó: gera a chave na placa B e imprime o bloco do gateway
-py -m platformio run -d firmware/provision -t upload --upload-port COM11
-py -m platformio device monitor -p COM11 -b 115200  # copiar o bloco para gateway/src/node_keys.h
+# Ascon, uma vez por nó: gera a chave na placa do nó (hoje N2) e imprime o bloco do gateway.
+# O bloco sai UMA vez, 0,5 s depois do boot: com o monitor aberto, apertar RST.
+py -m platformio run -d firmware/provision -t upload --upload-port COM10
+py -m platformio device monitor -p COM10 -b 115200  # copiar o bloco para gateway/src/node_keys.h
 
 py -m platformio run  -d firmware/gateway -t upload --upload-port COM6
-py -m platformio run  -d firmware/node    -t upload --upload-port COM11
+py -m platformio run  -d firmware/node    -t upload --upload-port COM10
 py -m platformio device monitor -p COM6 -b 115200
 py -m platformio device monitor -p COM6 -b 115200 -f log2file   # coleta
 py -m platformio device list
 
 py -m platformio test -d firmware/gateway --upload-port COM6    # bring-up
 py -m platformio test -d firmware/gateway -f test_frame --upload-port COM6  # quadro v2
-py -m platformio test -d firmware/node -f test_ascon_link --upload-port COM11  # quadro v3, AsconSecure
+py -m platformio test -d firmware/node -f test_ascon_link --upload-port COM10  # quadro v3, AsconSecure
 ```
 
 Backend (PC): `py -m venv backend\.venv`, instalar `fastapi uvicorn pydantic pytest httpx`,
@@ -234,6 +248,23 @@ divergir. Alinhar com `py -m pip install -U platformio`.
 
 
 ## Checkpoint
+
+**Fase atual (desde 08/11/2026): monografia e defesa.** Feira em 15/12 e
+banca em 16 a 18/12. Leia `docs/plano-monografia-defesa.md` (tarefas por
+identificador) e `docs/diagnostico-monografia-2026-11-08.md` (problemas da
+monografia, fatos e números de referência, interfaces entre as frentes,
+argumento de motivação). A cópia da monografia está em
+`../implementacao-tcc/monografia/`.
+
+**T0.1 em 16/11/2026: enlace Ascon retomado nas placas novas** (N1 gateway, N2
+nó; tabela na seção Hardware). Coleta de retomada em
+`data/retomada-2026-11-16.csv`: 140 quadros em 11,6 min, perda 0, cadência
+4999,99 ms (desvio 0,23), RSSI médio -17,1 dBm, `replay 0, auth 0, crc 0`,
+`entregues` igual a `rx`. O nó ficou no USB do notebook, não em powerbank. O
+`wifi_secrets.h` aponta para a rede de casa (2,4 GHz) e para o IP do notebook
+nela; em outra rede, trocar SSID, senha e `BACKEND_URL`. **Pendente:** as
+placas A e B não estavam à mão em 16/11 e o estado delas depois do incidente
+de 22/10 continua desconhecido; a terceira placa do T0.4 depende disso.
 
 **Leia primeiro `docs/checkpoint-2026-09-24.md`**: estado ao fim da sessão de
 integração de 24/09. Depois dele: o caminho Ascon (ADR-013) foi ao ar em
@@ -301,6 +332,14 @@ Atualize o status aqui conforme avançarmos.
 - **Nó e gateway em caminhos diferentes (AES × Ascon):** o gateway descarta
   tudo com `quadro versao N descartado`. Gravar os dois com o mesmo caminho.
 - **Nó piscando 2 vezes longas:** sem chave na NVS (não provisionado).
+- **`pio test` parado em `Testing...`:** aconteceu na B (07/10) e na N2 (16/11),
+  as duas com `SER=` vazio; na N1 o executor funcionou. O firmware de teste já
+  está gravado: abrir o monitor e apertar RST mostra o resultado.
+- **Monitor do `firmware/provision` em branco:** o bloco da chave é impresso
+  uma única vez, 0,5 s depois do boot. Apertar RST com o monitor aberto.
+- **Há um esqueleto vazio `implementacao-tcc/firmware/gateway/src`** (de 12/09).
+  O `node_keys.h` e o `wifi_secrets.h` de verdade ficam só neste repositório;
+  no outro eles não estão no `.gitignore`.
 
 ## Como quero trabalhar
 
