@@ -169,7 +169,7 @@ firmware/
   power_bench/                # estados de consumo conhecidos, p/ medir energia
   tests/test_board/           # bring-up (Unity) — a MESMA suíte nas duas placas
   tests/test_frame/           # quadro v2 + AEAD + anti-replay (14 asserções, sem rádio)
-  tests/test_gateway/         # gateway_core: JSON byte a byte, sessões, ISO-8601 (14 asserções)
+  tests/test_gateway/         # gateway_core: JSON byte a byte, sessões, ISO-8601 (16 casos)
   tests/test_fcnt_store/      # fcnt sobrevive a reinício sem reuso (4 asserções, usa a NVS)
   tests/test_ascon_link/      # quadro v3 + AsconSecure numa placa só, sem rádio (14 testes, usa a NVS)
 backend/                      # FastAPI + SQLite: /frames /sessions /stats /heartbeat; dashboard em /; Swagger em /docs

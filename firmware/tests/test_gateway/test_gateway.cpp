@@ -56,11 +56,13 @@ void test_serial_line_has_exactly_the_12_contract_keys(void) {
     serialize_serial_line(sample(), buf, sizeof(buf));
     const char *keys[] = {"dev_id", "fcnt", "rssi", "snr", "freq_mhz", "sf", "bw_khz",
                           "cr", "rx_ts_ms", "inter_arrival_ms", "temp_c", "lux"};
+    // Conta TODAS as aspas: valores nao tem aspas, logo cada chave contribui com
+    // duas. (A versao anterior exigia outra aspa depois da atual e por isso
+    // nunca contava a ultima da linha: dava 23 em vez de 24. Corrigido em
+    // 17/11/2026, na primeira execucao da suite no hardware.)
     int count = 0;
-    for (const char *p = buf; (p = strchr(p, '"')) != NULL; p++) {
-        if (p[1] != '\0' && strchr(p + 1, '"') != NULL) count++;  // aspas de abertura
-    }
-    TEST_ASSERT_EQUAL_INT(24, count);  // 12 chaves x 2 aspas; valores nao tem aspas
+    for (const char *p = buf; (p = strchr(p, '"')) != NULL; p++) count++;
+    TEST_ASSERT_EQUAL_INT(24, count);  // 12 chaves x 2 aspas
     for (size_t i = 0; i < 12; i++) {
         char needle[32];
         snprintf(needle, sizeof(needle), "\"%s\":", keys[i]);
@@ -216,8 +218,11 @@ void test_iso8601_known_values(void) {
     TEST_ASSERT_EQUAL_STRING("1970-01-01T00:00:00.000+00:00", s);
     TEST_ASSERT_TRUE(timefmt_iso8601_utc(1000000000000LL, s, sizeof(s)));
     TEST_ASSERT_EQUAL_STRING("2001-09-09T01:46:40.000+00:00", s);
+    // 1756000000 s = 1000000000 s + 8750 dias exatos, logo mesma hora do dia
+    // que o caso anterior (01:46:40). O valor esperado estava errado em 40 min
+    // (02:26:40) ate 17/11/2026; o formatador sempre esteve certo.
     TEST_ASSERT_TRUE(timefmt_iso8601_utc(1756000000123LL, s, sizeof(s)));
-    TEST_ASSERT_EQUAL_STRING("2025-08-24T02:26:40.123+00:00", s);
+    TEST_ASSERT_EQUAL_STRING("2025-08-24T01:46:40.123+00:00", s);
     TEST_ASSERT_FALSE(timefmt_iso8601_utc(0, s, 10));  // nao cabe
 }
 

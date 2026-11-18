@@ -10,8 +10,10 @@ servidor sozinho → gateway sozinho → enlace → criptografia alternativa.
 
 - [ ] **Commit e push.** A biblioteca do Felipe já está em `firmware/libs/ASCON`
       e `firmware/libs/AsconSecure` (cópias sem modificação, ver `ORIGEM.md`).
-- [ ] **Rodar as suítes na placa A** (valida quadro v2, persistência do `fcnt` e
-      a lógica do gateway no hardware real — nunca rodaram na placa ainda):
+- [x] **Rodar as suítes na placa do gateway** (quadro v2, persistência do `fcnt` e
+      lógica do gateway). Feito em 17/11/2026 na N1: `test_frame` 14/14,
+      `test_gateway` 16/16 (dois valores esperados do próprio teste corrigidos
+      nessa data), `test_fcnt_store` 4/4. Para repetir:
       ```powershell
       py -m platformio test -d firmware/gateway --upload-port COM6
       ```
