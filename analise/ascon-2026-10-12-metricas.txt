@@ -1,0 +1,18 @@
+arquivo: logs/device-monitor-261012-234529.log
+linhas de dado: 6007 | ignoradas (#): 7024 | malformadas: 0
+  quadros recebidos: 6007
+  fcnt de 1189 a 7195 (esperados 6007)
+  pulados por reinicio do no: 0
+  perdidos no ar (RF): 0  ->  PER 0.000%
+  duracao: 500.5 min
+  inter_arrival_ms (consecutivos, n=6006): media 4999.99 ms | min 4998 | max 5002 | desvio 0.80
+  rssi: media -28.0 dBm | min -30.0 | max -27.0 | amplitude 3.0 | desvio 0.1
+  snr : media 12.84 dB | min 11.75 | max 14.25 | amplitude 2.50 | desvio 0.34
+  tempo no gateway (6007 quadros medidos):
+    decifragem, so a operacao: media 215.0 us | min 207.6 | max 319.0 | amplitude 111.4 | desvio 3.8
+    decifragem, em ciclos    : media 51600 ciclos | min 49825 | max 76548 | amplitude 26723 | desvio 918
+    validacao inteira        : media 3716 us | min 3092 | max 25171 | amplitude 22079 | desvio 1838
+  deriva do rssi: -0.000 dB/min  (total -0.1 dB na coleta)
+  ATENCAO: snr varia so 2.50 dB - consistente com o estimador saturado. Como feature, e quase constante.
+
+CSV escrito em data/ascon-2026-10-12.csv (6007 linhas)
