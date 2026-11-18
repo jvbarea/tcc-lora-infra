@@ -81,6 +81,10 @@ bibliotecas (cerca de 2 GB em `%USERPROFILE%\.platformio`) e leva vários
 minutos. As seguintes levam segundos. Sem `-e`, o que compila é o caminho
 Ascon, que é o padrão. Termina com `SUCCESS` nos dois.
 
+Na compilação do gateway aparecem dois avisos, `node_keys.h ausente` e
+`wifi_secrets.h ausente`. São esperados neste ponto: os dois arquivos são
+criados no passo 6, e só quem vai gravar o gateway precisa deles.
+
 ## 4. Descobrir qual placa você tem
 
 Conecte **uma placa por vez**.
