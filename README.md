@@ -56,16 +56,20 @@ parseie as linhas que começam com `{`.
 
 ## Hardware
 
-2× **Heltec WiFi LoRa 32 V3** — ESP32-S3FN8 + SX1262, variante HF (863–928 MHz).
-Não há placas reserva.
+4× **Heltec WiFi LoRa 32 V3** — ESP32-S3FN8 + SX1262, variante HF (863–928 MHz).
+Desde 16/11/2026 o enlace roda nas duas placas novas (N1 e N2); as duas
+antigas (A e B) estão sem papel desde um incidente de bancada em 22/10.
 
-| Placa | efuse MAC | Papel | Porta |
-|---|---|---|---|
-| A | `B446D609AF70` | `gateway` | COM6 |
-| B | `4815D409AF70` | `node` | COM11 |
+| Placa | efuse MAC | Papel |
+|---|---|---|
+| N1 | `8C32698FEE68` | `gateway` |
+| N2 | `1C1EC48FEE68` | `node`, `dev_id` 1 |
+| A | `B446D609AF70` | sem papel (foi `gateway` até 22/10) |
+| B | `4815D409AF70` | sem papel (foi `node` até 22/10) |
 
 As placas são fisicamente idênticas: o MAC de fábrica, impresso no boot, é o
-único identificador confiável.
+único identificador confiável. Nem a porta COM nem o campo `SER` da ponte USB
+distinguem uma da outra.
 
 **Nunca energizar sem a antena IPEX conectada** — degrada o PA do SX1262 de forma
 permanente.
@@ -78,11 +82,11 @@ numa placa só:
 ```
  LoRaWAN real                          esta bancada
  ------------                          ------------
- [1] end device                        [1] node      (placa B)
+ [1] end device                        [1] node      (placa N2)
         | radio                              | radio LoRa P2P, 916.8 MHz
  [2] gateway         -+                      |
         | IP          |                      v
- [3] network server   +-- colapsados -> [2+3+4] gateway  (placa A)
+ [3] network server   +-- colapsados -> [2+3+4] gateway  (placa N1)
         |             |                      |  recebe, decodifica, loga
  [4] application srv -+                      v
                                        serial JSON --> backend (marco 5)
@@ -90,8 +94,14 @@ numa placa só:
 
 ## Como rodar
 
-Requer [PlatformIO Core](https://platformio.org/). No Windows, se `pio` não for
-reconhecido, use `py -m platformio`.
+**Primeira vez, com uma placa em mãos:** siga o [`SETUP.md`](SETUP.md), que
+cobre a instalação (Git, Python, PlatformIO, VS Code), como descobrir qual
+placa é qual, os dois arquivos locais do gateway e a gravação.
+
+Resumo dos comandos, para quem já tem o ambiente. Requer
+[PlatformIO Core](https://platformio.org/). No Windows, se `pio` não for
+reconhecido, use `py -m platformio`. As portas `COM6` e `COM11` são exemplos:
+confira a sua com `py -m platformio device list`.
 
 ```powershell
 # compilar (sem -e = caminho Ascon; -e node / -e gateway = AES-GCM, comparação)
