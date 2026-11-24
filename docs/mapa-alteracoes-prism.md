@@ -207,12 +207,27 @@ Arquivo: `barea/cap3-arquitetura.tex`. Inserir no fim do arquivo, depois do
 
 | Lote | Texto entregue | Colado no Prism | Conferido no PDF |
 |---|---|---|---|
-| 1 | ✅ 08/11 | PR #2 aberto | ⬜ |
-| 2 | ✅ 12/11 | ⬜ (sem commit, ele revisa) | ⬜ |
-| 3 | ✅ 17/11 | ⬜ (sem commit, ele revisa) | ⬜ |
-| 4 | ⬜ | ⬜ | ⬜ |
-| 5 | ⬜ | ⬜ | ⬜ |
-| 6 | ⬜ | ⬜ | ⬜ |
-| 7 | ✅ 12/11 | ⬜ (sem commit, ele revisa) | ⬜ |
+| 1 | ✅ 08/11 | ✅ no `main` (PR #2, 17/11) | ⬜ |
+| 2 | ✅ 12/11 | ✅ no `main` (PR #2, 17/11) | ⬜ |
+| 3 | ✅ 17/11 | ✅ no `main` (PR #2, 17/11) | ⬜ |
+| 4 | 🟡 18/11: só 4.2 e 4.3; 4.1 espera D1 | 🟡 no `main` (`12362a0`, 18/11): 4.2 e 4.3 | ⬜ |
+| 5 | ✅ 18/11 | ✅ no `main` (`f7648b1`, 18/11) | ✅ 18/11 |
+| 6 | ✅ 18/11: 6.3 e 6.4; 6.1 e 6.2 são do grupo | ✅ no `main` (`09da4e2`, 18/11) | ✅ 18/11 |
+| 7 | ✅ 12/11 | ✅ no `main` (PR #2, 17/11) | ⬜ |
 
-Decisões: D1 ⬜ (falar com o Felipe), D2 ⬜ (sua).
+A coluna "Colado no Prism" hoje significa "no `main` de
+`C:\dev\monografia-tcc`": a monografia saiu do Prism em 08/11.
+
+Decisões: D1 ⬜ (falar com o Felipe), D2 ✅ opção A (18/11).
+
+Desvios do mapa na escrita de 18/11:
+
+- Lote 5: o parágrafo das quatro métricas saiu de §5.2.1 e foi para §3.1.3;
+  §5.2.1 passou a se chamar "Configuração do enlace" e aponta para lá.
+- Lote 6: os parágrafos ficaram em `barea/cap6-conclusoes-infra.tex` e
+  `barea/cap6-perspectivas-infra.tex`, com dois `\input` no esqueleto do
+  Cap. 6. São cinco frentes, não quatro: entrou a migração do backend para
+  nuvem com transporte cifrado, que o Cap. 4 (§4.1) promete discutir no
+  Cap. 6. O teste de alcance não fala em ADR, que o enlace P2P não tem.
+- Lote 4.2: a frase final passou a apontar para §5.1.1
+  (`subsec:implementacao_infra`), onde estão o quadro e a ordem de validação.

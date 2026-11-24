@@ -69,7 +69,9 @@ tag subirem no dashboard. Reaproveitar `main_ascon.cpp` do nó em modo de
 escuta e reenvio; não precisa de chave. Só depois de T0.1 e de o enlace
 normal estar de pé.
 
-**T0.2 Repositório.** `git checkout main && git merge --ff-only
+**T0.2 Repositório.** Feito em 18/11/2026: `main` avançado até o branch
+`ascon-e-medidas-de-tempo` e enviado ao GitHub (13 commits, com o
+`SETUP.md` para os colegas). Texto original da tarefa: `git checkout main && git merge --ff-only
 ascon-e-medidas-de-tempo`; commitar `firmware/radio_burst/`,
 `docs/apresentacao/`, `data/ascon-2026-10-12.csv`,
 `analise/ascon-2026-10-12-metricas.txt`; `git push` só depois do ok do Felipe
