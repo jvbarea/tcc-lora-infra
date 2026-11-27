@@ -148,7 +148,12 @@ fabricante da WiFi LoRa 32 V3) e `semtech_sx1262` (datasheet SX1261/2 da
 Semtech). Verificar URL, título e versão antes de escrever; entregar junto com
 T1.2.
 
-**T1.8 Energia do rádio (condicional a T0.1 e à bancada).** Se medir:
+**T1.8 Energia do rádio (condicional a T0.1 e à bancada).** Medido em
+26/11/2026 na N1, com o `radio_burst` de sete casos (dois com cifra na janela
+medida). Registro, números e limites em `docs/medicao-energia-2026-11-26.md`;
+contas em `analise/energia_rajadas.py`. Falta levar para o texto (subseção em
+§5.2) e, se houver bancada de novo, repetir com três capturas e CSV. Texto
+original da tarefa: Se medir:
 `firmware/radio_burst` (5 casos, GPIO 4, mesmos pulsos do sketch do Felipe)
 e `firmware/energy_burst -e heltec_v3`; contas e montagem na página da
 bancada e em `docs/metodologia-energia.md`; resultados entram em T1.1 e o

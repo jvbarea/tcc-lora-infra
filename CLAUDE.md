@@ -176,6 +176,7 @@ backend/                      # FastAPI + SQLite: /frames /sessions /stats /hear
   app/gaps.py                 #   regra única: salto por reinício × perda de RF (usada também pelo ETL)
   app/static/index.html       #   dashboard (somente leitura, sem CDN)
 tools/analyze_log.py          # ETL do log do gateway: métricas + export CSV
+tools/analyze_range.py        # teste de alcance: entrega, RSSI e SNR por ponto (uma religada = um bloco de 32)
 analise/                      # notebooks
 docs/                         # arquitetura, protocolo, ADRs
 data/                         # datasets processados — VERSIONADOS
@@ -227,6 +228,19 @@ Teste sem placa: `py tools\replay_csv.py data\baseline.csv --start 2026-08-23T17
 Ver `backend/README.md`.
 
 Sessão de integração (nó + gateway + servidor + Ascon): `docs/runbook-integracao.md`.
+
+Baixo consumo: ambiente `node_ascon_lp` (`-D LOW_POWER=1` em `main_ascon.cpp`):
+sono leve entre envios, rádio dormindo e CPU a 80 MHz. Criado em 26/11 depois
+da medição de energia; compila, mas ainda não foi validado nem medido na placa.
+Não é o firmware das coletas.
+
+Teste de alcance: `docs/teste-alcance.md`. Ambientes `node_range`,
+`node_range_sf12`, `node_range_low`, `node_range_sf12_low` (nó envia 32 quadros
+por energização e para com o LED fixo) e `gateway_ascon_sf12`. SF e potência
+entram por `-D LINK_SF` e `-D LINK_TX_DBM` no `protocol.h`, com teto de 5 dBm.
+Análise por religada em `tools/analyze_range.py` (não usar o `analyze_log.py`
+nesse registro) e figura em `analise/fig_alcance.py`. Não são firmware de
+coleta: regravar `node_ascon` e `gateway_ascon` depois.
 
 Dashboard: `http://localhost:8000/` (servidor rodando). Swagger: `/docs`.
 
@@ -297,7 +311,7 @@ provisionar a placa B, criar `node_keys.h` e gravar os dois lados.
 | 3 | Enlace ponta a ponta | Gateway imprime JSON com RSSI e SNR | ✅ |
 | 4 | Sensores reais | `temp_c` e `lux` param de ser senoides | ⬜ |
 | 5 | Wi-Fi + HTTP + API | Backend recebe e persiste (RF3–RF6) | ✅ 2026-09-24: 95 quadros via Wi-Fi → API → SQLite, todos `live` |
-| 6 | Medição de energia | Tabela por estado + energia por TX e por cifra | 🟡 firmware pronto |
+| 6 | Medição de energia | Tabela por estado + energia por TX e por cifra | 🟡 2026-11-26: rádio e quadro com cifra medidos na N1 com `radio_burst` (12,5 mJ por quadro em SF7 e 5 dBm; sem cifra, Ascon e AES empatam). Registro em `docs/medicao-energia-2026-11-26.md`. Falta repetir com três capturas e CSV, rádio dormindo e repouso profundo |
 | 7 | Segurança do enlace | Quadro v2 (AEAD) + anti-replay no nó e no gateway | ✅ AES-GCM no ar em 2026-09-24 (cadência 4999,99 ± 1,49 ms). 🟡 Ascon (AsconSecure, quadro v3) compila desde 2026-10-01; no ar pendente |
 
 O Marco 6 é independente dos demais e roda com **uma placa só**. Protocolo de
