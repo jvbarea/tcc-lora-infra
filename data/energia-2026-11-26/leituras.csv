@@ -1,0 +1,10 @@
+foto,hora_osc,teste,caso,base_tempo_s_div,janela_s,n_quadros,media_tela_mv,largura_ch1_s,cursor_mean_ch2_mv,cursor1_s,cursor2_s,usar,obs
+0059-teste3-tela-ampliada.jpg,00:59,3,TX SF7 14 dBm sem cifra,0.5,,50,73.1,3.424,85.7,0.020,1.940,nao,tela ampliada depois da captura: a janela das medidas automaticas nao e a da tela. A media de 73.1 mV coincide com a da captura das 01:17
+0105-teste6.jpg,01:05,6,TX SF7 5 dBm com Ascon-128a,1.0,10,50,64.9,3.428,98.7,-3.680,0.760,nao,mesma captura da foto seguinte; os cursores pegam a rajada e mais 1 s de pulsos e repouso
+0111-teste6-cursores-na-rajada.jpg,01:11,6,TX SF7 5 dBm com Ascon-128a,1.0,10,50,64.9,3.428,104,-3.640,-0.200,direta,unica leitura direta da corrente da rajada (cursores nas bordas do retangulo). Cursor Mean do CH1 = 2.99 V
+0115-teste2.jpg,01:15,2,TX SF7 5 dBm sem cifra,1.0,10,50,63.6,3.424,42.4,3.400,0.000,sim,cursores invertidos; o Cursor Mean de 42.4 mV veio com o CH1 em -22.7 mV e por isso foi tomado como leitura de repouso
+0116-teste6-segunda-captura.jpg,01:16,6,TX SF7 5 dBm com Ascon-128a,1.0,10,50,63.4,3.424,,3.400,0.000,sim,anotada na bancada como teste 5; tem rajada de transmissao e seis pulsos e por isso e o teste 6. Cursor Mean indisponivel
+0117-teste3.jpg,01:17,3,TX SF7 14 dBm sem cifra,1.0,10,50,72.8,3.420,,3.400,0.000,sim,Cursor Mean indisponivel
+0118-teste7.jpg,01:18,7,TX SF7 5 dBm com AES-128-GCM,1.0,10,50,63.1,3.432,,3.400,0.000,sim,Cursor Mean indisponivel
+0121-teste1.jpg,01:21,1,controle: CPU ocupada e radio parado,1.0,10,50,53.5,3.429,,3.440,0.000,sim,Cursor Mean indisponivel
+0141-teste4-tela-ampliada.jpg,01:41,4,TX SF12 5 dBm sem cifra,2.5,50,10,67.1,16.5,,-16.700,-0.200,sf12,tela ampliada: a largura automatica do CH1 marcou 3.440 s (rajada do teste 3 fora da tela) e a media vale para a captura inteira. Conta feita supondo captura de 50 s em 5 s/div. Largura de 16.5 s tirada dos cursores

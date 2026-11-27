@@ -1,0 +1,31 @@
+leituras: data/energia-2026-11-26/leituras.csv
+tensao na placa: 3.1 V | shunt: 1.0 ohm
+repouso: lido 42.4 mA, deduzido 44.5 mA -> usa 43.45 mA (faixa 42.4 a 44.5)
+
+Por teste (SF7, 50 quadros de 26 B por rajada):
+  teste  caso                                   capt.  I rajada (mA)        T/N (ms)  E por quadro (mJ)
+  1      controle: CPU ocupada e radio parado   1        72.8 (70.7 a 74.8)    68.58     6.23 (5.58 a 6.88)
+  2      TX SF7 5 dBm sem cifra                 1       102.3 (100.3 a 104.3)    68.48    12.49 (11.84 a 13.14)
+  3      TX SF7 14 dBm sem cifra                1       129.3 (127.2 a 131.3)    68.40    18.20 (17.54 a 18.85)
+  6      TX SF7 5 dBm com Ascon-128a            2       102.9 (101.8 a 103.9)    68.52    12.62 (12.18 a 13.06)
+  7      TX SF7 5 dBm com AES-128-GCM           1       100.7 (98.7 a 102.7)    68.64    12.18 (11.53 a 12.83)
+
+Separando radio e CPU (diferenca para o controle, teste 1):
+  radio em 5 dBm                      29.5 mA  ->   6.27 mJ por quadro
+  radio em 14 dBm                     56.5 mA  ->  11.98 mJ por quadro
+  CPU esperando o fim do envio        29.3 mA  ->   6.23 mJ por quadro
+
+Cifra embarcada (energia por quadro menos a do teste 2, sem cifra):
+  Ascon-128a    +0.13 mJ
+  AES-128-GCM   -0.31 mJ
+  duas capturas do proprio teste 6 diferem em 2.3 mA: as diferencas acima estao dentro da repeticao da medida
+  referencia: uma cifragem Ascon custa 2.2 uJ, 5.678 vezes menos que o quadro
+
+SF12, 5 dBm (conta sobre captura de 50 s, ver CSV): I rajada 97.3 mA, T/N 1650 ms, E por quadro 276 mJ (263 a 289)
+  razao para o SF7 em 5 dBm: 22.1 vezes
+
+Orcamento de um ciclo de 5 s em SF7 e 5 dBm:
+  no acordado em repouso: 135 mW  ->  674 mJ por ciclo
+  envio de um quadro:     12.5 mJ a mais (1.9% do ciclo)
+
+Estimativa (nao medida) do custo dos 16 bytes da tag: 3.9 mJ por quadro (62 mA acima do repouso por 20.5 ms a mais no ar)

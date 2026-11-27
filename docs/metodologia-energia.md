@@ -1,5 +1,13 @@
 # Metodologia de medição de energia
 
+> **Aviso (26/11/2026):** este é o protocolo original, com o firmware
+> `power_bench`, alimentação pelo conector de bateria e leitura no amperímetro
+> da fonte. Ele não chegou a ser executado. A medição feita em 26/11 usou o
+> `firmware/radio_burst`, alimentação pelo pino 3V3, shunt de 1 Ω e
+> osciloscópio, no mesmo método da frente de criptografia. O que foi medido e
+> como está em `docs/medicao-energia-2026-11-26.md`. Os dois princípios da
+> seção 1 continuam valendo.
+
 Protocolo de bancada para medir o consumo das placas. Escrito para ser
 reproduzível: quem seguir estes passos com os mesmos instrumentos deve chegar
 aos mesmos números.
