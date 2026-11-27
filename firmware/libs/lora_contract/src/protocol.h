@@ -21,8 +21,25 @@
 // restrita autorizada pela ANATEL (915–928 MHz).
 static constexpr float RADIO_FREQ_MHZ = 916.8f;
 
+// SF e potência aceitam valor de compilação (-D LINK_SF=12, -D LINK_TX_DBM=-9),
+// só para o teste de alcance (docs/teste-alcance.md). Sem as opções valem os
+// valores das coletas, e o binário é o mesmo de antes. As duas pontas precisam
+// do MESMO LINK_SF: um nó em SF12 e um gateway em SF7 não se ouvem, sem erro.
+#ifndef LINK_SF
+#define LINK_SF 7
+#endif
+#ifndef LINK_TX_DBM
+#define LINK_TX_DBM 5
+#endif
+
+static_assert((LINK_SF) >= 7 && (LINK_SF) <= 12, "LINK_SF precisa estar entre 7 e 12");
+// Teto em 5 dBm de propósito: subir a potência é decisão a discutir (ADR-003),
+// não um efeito colateral de um ambiente de compilação.
+static_assert((LINK_TX_DBM) >= -9 && (LINK_TX_DBM) <= 5,
+              "LINK_TX_DBM precisa estar entre -9 e 5 dBm");
+
 static constexpr float    RADIO_BW_KHZ   = 125.0f;
-static constexpr uint8_t  RADIO_SF       = 7;
+static constexpr uint8_t  RADIO_SF       = (LINK_SF);
 static constexpr uint8_t  RADIO_CR       = 5;  // taxa 4/5
 static constexpr uint16_t RADIO_PREAMBLE = 8;
 
@@ -34,7 +51,7 @@ static constexpr uint8_t RADIO_SYNC_WORD = 0x12;
 // mesa, potência alta satura o receptor e o RSSI vira lixo. Como RSSI é variável
 // de entrada dos modelos, medir errado agora contamina o dataset. Só aumentar
 // nos testes de alcance — e o dataset de depois não se mistura com o de antes.
-static constexpr int8_t RADIO_TX_DBM = 5;
+static constexpr int8_t RADIO_TX_DBM = (LINK_TX_DBM);
 
 // ---------------------------------------------------------------------------
 // Payload LÓGICO — o que a aplicação vê. Inalterado desde a v1.
